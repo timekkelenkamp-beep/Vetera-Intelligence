@@ -97,7 +97,7 @@ Harde regels:
 - Laat velden leeg ('') of lijsten leeg als je iets niet hebt gevonden."""
 
 
-VEHICLE_NAMES = {"auto": "auto", "motor": "motor", "bromfiets": "bromfiets"}
+VEHICLE_NAMES = {"auto": "auto", "motor": "motor", "bromfiets": "bromfiets", "meerdere": ""}
 
 
 def start(db: Session, provider_id: int, dry_run: bool, progress=None) -> dict:
@@ -155,10 +155,16 @@ def crawl_candidates(db: Session, prov: Provider, found: dict) -> dict:
     existing_by_vehicle = {}
     for p in db.scalars(select(Product).where(Product.provider_id == prov.id)):
         existing_by_vehicle.setdefault(p.vehicle_category, p.id)
+    # aparte producten per voertuigsoort alleen als er ook aparte voorwaarden per voertuig zijn (zoals bij ASR);
+    # anders één product dat voor alle klassiekers geldt
     vehicles = [v for v in ("auto", "motor", "bromfiets")
-                if any(x.get("vehicle_category") == v for x in found["documents"] + found["pages"])]
-    if not vehicles and (found["documents"] or found["pages"]):
-        vehicles = ["auto"]
+                if any(x.get("vehicle_category") == v and x["document_type"] in ("polisvoorwaarden", "verzekeringskaart")
+                       for x in found["documents"])]
+    single = None
+    if len(vehicles) < 2 and (found["documents"] or found["pages"]):
+        seen_v = {x.get("vehicle_category") for x in found["pages"] + found["documents"]} - {None}
+        single = vehicles[0] if vehicles else ("meerdere" if len(seen_v) > 1 else next(iter(seen_v), "auto"))
+        vehicles = [single]
     products, documents, premiums = [], [], []
     keys = {}
     for v in vehicles:
@@ -166,14 +172,16 @@ def crawl_candidates(db: Session, prov: Provider, found: dict) -> dict:
         keys[v] = key
         page = next((x for x in found["pages"] if x.get("vehicle_category") == v), None) or \
             (found["pages"][0] if found["pages"] else None)
-        name = f"Oldtimerverzekering {VEHICLE_NAMES[v]}"
+        name = "Oldtimerverzekering" if single else f"Oldtimerverzekering {VEHICLE_NAMES[v]}"
         products.append({"id": key, "name": name, "vehicle_category": v, "page_url": page["url"] if page else None,
                          "risk_carrier": None, "selected": True,
                          "existing_product_id": existing.get(normalize_text(name)) or existing_by_vehicle.get(v),
                          "levels": sorted({d["coverage_level"] for d in found["documents"]
-                                           if d.get("vehicle_category") == v and d.get("coverage_level")},
+                                           if (single or d.get("vehicle_category") in (v, None)) and d.get("coverage_level")},
                                           key=lambda lv: list(COVERAGE_LEVELS).index(lv))})
     first = products[0]["id"] if products else None
+    if single:
+        keys = {}
     for d in sorted(found["documents"], key=lambda d: (d["document_type"] != "verzekeringskaart", d["title"])):
         documents.append({"id": f"d{len(documents) + 1}", "kind": "document", "url": d["url"], "title": d["title"][:300],
                           "document_type": d["document_type"], "coverage_level": d.get("coverage_level"),

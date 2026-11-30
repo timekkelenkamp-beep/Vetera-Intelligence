@@ -48,13 +48,15 @@ def classify(text: str) -> dict:
         level = "wa_beperkt_casco"
     elif re.search(r"brand.{0,6}diefstal|diefstal.{0,6}brand", t):
         level = "wa_brand_diefstal"
-    elif re.search(r"\bwa\b", t) and "casco" not in t:
+    elif re.search(r"\bwa\b", t) and "casco" in t:
+        level = "wa_volledig_casco"  # 'WA + Casco' zonder 'beperkt' is in Nederland volledig casco
+    elif re.search(r"\bwa\b", t):
         level = "wa"
     else:
         level = None
     if re.search(r"verzekeringskaart|ipid|informatiedocument", t):
         dtype = "verzekeringskaart"
-    elif re.search(r"algemene voorwaarden|algemene polisvoorwaarden", t):
+    elif re.search(r"algemene voorwaarden|algemene polisvoorwaarden|algemeen particulier|voorwaarden algemeen", t):
         dtype = "aanvullende_voorwaarden"
     elif re.search(r"clausule", t):
         dtype = "clausule"
@@ -103,6 +105,7 @@ def is_pdf_url(url: str) -> bool:
 
 
 def sitemap_urls(client: httpx.Client, robots: _Robots, base: str, limit: int = 60000) -> list[str]:
+    host = urlparse(base).hostname
     candidates = []
     try:
         r = client.get(base + "/robots.txt", timeout=15)
@@ -125,52 +128,144 @@ def sitemap_urls(client: httpx.Client, robots: _Robots, base: str, limit: int = 
             r = fetch(client, sm)
             if r.status_code >= 400:
                 continue
-            locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r.text)
+            locs = [_fix_host(htmllib.unescape(u), host) for u in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r.text)]
             if "<sitemapindex" in r.text[:2000]:
-                # alleen deel-sitemaps die waarschijnlijk producten bevatten eerst
-                locs.sort(key=lambda u: 0 if re.search(r"product|verzeker|page|pagina", u, re.I) else 1)
+                # deel-sitemaps die waarschijnlijk producten bevatten eerst; nieuws/blogs/personen laatst
+                locs.sort(key=lambda u: 0 if re.search(r"product|verzeker|insurance|page|pagina", u, re.I)
+                          else 2 if re.search(r"news|nieuws|blog|staff|author|categor|tag", u, re.I) else 1)
                 queue += locs[:30]
             else:
-                urls += [htmllib.unescape(u) for u in locs]
+                urls += locs
         except (FetchError, httpx.HTTPError):
             continue
     return urls[:limit]
 
 
-def product_pages(urls: list[str], domain: str) -> list[str]:
-    scored = []
-    for u in urls:
-        if not on_domain(u, domain) or is_pdf_url(u):
+def _fix_host(url: str, host: str | None) -> str:
+    """Sommige sitemaps bevatten een placeholder als hostnaam (bijv. https://default/...)."""
+    h = urlparse(url).hostname or ""
+    if host and "." not in h:
+        return urlparse(url)._replace(netloc=host, scheme="https").geturl()
+    return url
+
+
+SKIP_PATH = re.compile(r"zakelijk|contact|bedrijf|ondernem|blog|nieuws|news|artikel|vacature|verhal|bedankt|thank|club|"
+                       r"evenement|interclassic|dag-|oldtimerdag|beurs|sitemap|wegenbelasting|jubileren|camper|premie|berekenen|offerte|chassisnummer|vanaf-\d", re.I)
+SUB_PATH = re.compile(r"vraag|vragen|faq|schade|klantenservice|groene-kaart|taxatie|beveilig|aanvullend|offerte|contact|"
+                      r"premie-berekenen|wijzig|opzeggen", re.I)
+BRANDS = re.compile(r"\b(bmw|citro|mercedes|porsche|volvo|vw|volkswagen|ford|fiat|jaguar|triumph|mg|alfa|"
+                    r"opel|peugeot|renault|saab|harley|ducati|honda|yamaha|kawasaki|vespa|puch|solex)", re.I)
+HUB = re.compile(r"voorwaarden|downloads?(/|$)|documenten|polisvoorwaarden", re.I)
+PRODUCT_WORDS = re.compile(r"verzekeringen?/(auto|motor|brom|scooter)|/(auto|motor|bromfiets)(verzekering)?/?$", re.I)
+OTHER_PRODUCTS = re.compile(r"personenauto|bestelauto|vrachtwagen|boot|woon|inboedel|opstal|reis|zorg|leven|"
+                            r"bedrijf|zakelijk|rechtsbijstand|arag|betalingsachterstand|folder|dienstenwijzer|"
+                            r"privacy|klacht|cookie|aov|arbeidsongeschikt|wia|excedent|camper|tesla|elektrisch|webshop|"
+                            r"ongevallen|inzittenden|opzittenden|verhaal|uitvaart|pensioen", re.I)
+GENERIC_LINK = re.compile(r"^(hier|klik hier|download|downloaden|pdf|bekijk|lees meer|meer info|link)\b|"
+                          r"^(de |onze )?(polis)?voorwaarden$|^verzekeringskaart(en)?$", re.I)
+
+
+def _norm(u: str) -> str:
+    return u.split("#")[0].rstrip("/")
+
+
+def product_pages(urls: list[str], domain: str, prefix: str = "") -> list[str]:
+    """Kies de productpagina's voor particuliere klassieke voertuigen (geen blogs, merkpagina's of subpagina's)."""
+    scored, seen = [], set()
+    candidates = [u for u in urls if on_domain(u, domain) and not is_pdf_url(u)
+                  and urlparse(u).path.lower().startswith(prefix)]
+    specialist = not any(CLASSIC.search(urlparse(u).path) for u in candidates)
+    for u in candidates:
+        key = _norm(u)
+        if key in seen:
             continue
+        seen.add(key)
         path = urlparse(u).path.lower()
-        if not CLASSIC.search(path):
+        if SKIP_PATH.search(path):
             continue
-        if re.search(r"zakelijk|bedrijf|ondernem|blog|nieuws|artikel|vacature", path):
-            continue  # zakelijke producten en artikelen zijn niet vergelijkbaar met Vetera's particuliere polis
-        score = 10 - path.count("/")
-        if re.search(r"vraag|faq|schade-melden|klantenservice", path):
-            score -= 8
-        if re.search(r"verzekering", path):
-            score += 3
+        if specialist:
+            # klassiekerspecialist (bijv. GIO): productpagina's heten gewoon 'auto', 'motor', 'bromfiets'
+            if not PRODUCT_WORDS.search(path):
+                continue
+            score = 10
+        else:
+            if not CLASSIC.search(path):
+                continue
+            score = 10 - path.rstrip("/").count("/") * 2
+            if re.search(r"verzeker", path):
+                score += 3
+            if re.search(r"auto|motor|brom|all-?risk|casco", path):
+                score += 2
+            if SUB_PATH.search(path):
+                score -= 8
+            if BRANDS.search(path):
+                score -= 10
+            if re.search(r"vergelijk|wanneer|waarom|tips|uitleg|wat-is", path):
+                score -= 6
         scored.append((score, u))
+    if not specialist and any("verzeker" in urlparse(u).path.lower() for _, u in scored):
+        scored = [(sc, u) for sc, u in scored if "verzeker" in urlparse(u).path.lower()]
+    scored = [(sc - (6 if urlparse(u).path.rstrip("/").rsplit("/", 1)[-1].count("-") >= 4 else 0), u) for sc, u in scored]
     scored.sort(key=lambda x: -x[0])
-    return [u for _, u in scored[:6]]
+    return [u for sc, u in scored[:6] if sc > -3]
+
+
+def hub_pages(urls: list[str], domain: str) -> list[str]:
+    out, seen = [], set()
+    for u in urls:
+        path = urlparse(u).path.lower()
+        if not on_domain(u, domain) or is_pdf_url(u) or not HUB.search(path) or _norm(u) in seen:
+            continue
+        if re.search(r"zakelijk|bedrijf|algemene-voorwaarden|legal|cookie|privacy|webshop", path):
+            continue
+        seen.add(_norm(u))
+        # actuele en particuliere voorwaarden eerst
+        score = (2 if re.search(r"particulier", path) else 0) + (2 if re.search(r"20(2[6-9]|3\d)", path) else 0) \
+            + (3 if CLASSIC.search(path) else 0) - path.count("/")
+        out.append((score, u))
+    out.sort(key=lambda x: -x[0])
+    return [u for _, u in out[:3]]
+
+
+SENTENCE = re.compile(r"\s(?=(Deze|Dit|In de|In het|Hier|U |Je |Jij|Wat|Bekijk|Lees|Download|Klik)\b)")
+
+
+def clean_link_text(t: str) -> str:
+    """Linkteksten bevatten soms een hele omschrijving; houd alleen de naam."""
+    return SENTENCE.split(t or "", maxsplit=1)[0].strip(" :-–")
+
+
+def _title(ltext: str, url: str) -> str:
+    ltext = clean_link_text(ltext)
+    if not ltext or GENERIC_LINK.search(ltext) or len(ltext) < 4:
+        name = pdf_filename(url).rsplit(".", 1)[0] if is_pdf_url(url) else urlparse(url).path.rstrip("/").rsplit("/", 1)[-1]
+        return re.sub(r"[-_]+", " ", name).strip()[:200] or url
+    return ltext[:200]
 
 
 def crawl_provider(client: httpx.Client, robots: _Robots, website: str, delay: float = 2.0, progress=None) -> dict:
     progress = progress or (lambda *a, **k: None)
-    domain = domain_of(website)
-    base = f"https://{urlparse(website if '://' in website else 'https://' + website).hostname}"
+    full = website if "://" in website else "https://" + website
+    domain = domain_of(full)
+    base = f"https://{urlparse(full).hostname}"
+    prefix = urlparse(full).path.rstrip("/").lower()  # bijv. /nl-nl bij een internationale site
     progress("Sitemap van de website lezen…")
-    pages = product_pages(sitemap_urls(client, robots, base), domain)
+    site_urls = sitemap_urls(client, robots, base)
+    pages = product_pages(site_urls, domain, prefix)
+    home_links: list[tuple[str, str]] = []
     if not pages:
-        # geen sitemap: probeer de homepage op links naar oldtimerpagina's
+        # geen (bruikbare) sitemap: zoek op de startpagina naar links naar oldtimerpagina's
         try:
-            r = fetch(client, base + "/")
-            pages = product_pages([u for u, t in _links(r.text, str(r.url)) if CLASSIC.search(u + " " + t)], domain)
+            r = fetch(client, full)
+            home_links = _links(r.text, str(r.url))
+            pages = product_pages([u for u, t in home_links if CLASSIC.search(u + " " + t)] or
+                                  [u for u, _ in home_links], domain, prefix)
         except (FetchError, httpx.HTTPError):
             pages = []
+    hubs = hub_pages(site_urls, domain)
+    specialist = bool(pages) and not any(CLASSIC.search(urlparse(u).path) for u in pages)
     found_pages, docs, ipid_pages, skipped = [], {}, [], []
+    seen_pages: set[str] = set()
     last = 0.0
 
     def polite_fetch(url):
@@ -181,6 +276,30 @@ def crawl_provider(client: httpx.Client, robots: _Robots, website: str, delay: f
         last = time.monotonic()
         return fetch(client, url)
 
+    def harvest(html, page_url, strict):
+        for link, ltext in _links(html, page_url):
+            host = (urlparse(link).hostname or "").lower()
+            label = f"{ltext} {urlparse(link).path} {parse_qs(urlparse(link).query).get('uri', [''])[0]}"
+            if re.search(r"zakelijk|bedrijven", label, re.I):
+                continue
+            if host in IPID_HOSTS and urlparse(link).path.strip("/").count("/") >= 1 and not is_pdf_url(link):
+                if not OTHER_PRODUCTS.search(label) and (not strict or specialist or CLASSIC.search(label)):
+                    ipid_pages.append((link, ltext, page_url))
+                continue
+            if not is_pdf_url(link):
+                continue
+            if strict:
+                ok = (bool(CLASSIC.search(label)) or specialist) and not OTHER_PRODUCTS.search(label)
+            else:
+                ok = bool(DOC_WORDS.search(label) or CLASSIC.search(label)) and not OTHER_PRODUCTS.search(label)
+            if ok:
+                title = _title(ltext, link)
+                c = classify(f"{title} {urlparse(link).path} {parse_qs(urlparse(link).query).get('uri', [''])[0]}")
+                if host in IPID_HOSTS:
+                    c["document_type"] = "verzekeringskaart"
+                docs.setdefault(link, {"url": link, "title": title, "page": page_url,
+                                       "official": on_domain(link, domain) or host in IPID_HOSTS, **c})
+
     for n, url in enumerate(pages, 1):
         progress(f"Productpagina {n} van {len(pages)} lezen: {urlparse(url).path}")
         try:
@@ -188,24 +307,39 @@ def crawl_provider(client: httpx.Client, robots: _Robots, website: str, delay: f
                 skipped.append(f"{url}: robots.txt staat ophalen niet toe")
                 continue
             r = polite_fetch(url)
-            if r.status_code >= 400 or "html" not in r.headers.get("content-type", "html"):
+            if r.status_code >= 400 or "html" not in r.headers.get("content-type", "html") or _norm(str(r.url)) in seen_pages:
                 continue
+            seen_pages.add(_norm(str(r.url)))
             html = r.text
             title = page_title(html) or url
             text = main_text(html)
-            info = classify(f"{title} {url}")
+            info = classify(f"{title} {urlparse(str(r.url)).path}")
             found_pages.append({"url": str(r.url), "title": title, "text": text, **info})
+            harvest(html, str(r.url), strict=False)
             for link, ltext in _links(html, str(r.url)):
-                host = (urlparse(link).hostname or "").lower()
-                label = f"{ltext} {urlparse(link).path} {parse_qs(urlparse(link).query).get('uri', [''])[0]}"
-                if re.search(r"zakelijk|bedrijven", label, re.I):
-                    continue
-                if is_pdf_url(link) and (DOC_WORDS.search(label) or CLASSIC.search(label)):
-                    c = classify(label)
-                    docs.setdefault(link, {"url": link, "title": ltext or pdf_filename(link), "page": str(r.url),
-                                           "official": on_domain(link, domain), **c})
-                elif host in IPID_HOSTS and urlparse(link).path.count("/") >= 2:
-                    ipid_pages.append((link, ltext, str(r.url)))
+                if on_domain(link, domain) and HUB.search(urlparse(link).path) and _norm(link) not in {_norm(h) for h in hubs}:
+                    hubs.append(link)
+        except (FetchError, httpx.HTTPError) as exc:
+            skipped.append(f"{url}: {str(exc)[:100] or type(exc).__name__}")
+    # voorwaarden-/downloadpagina's (veel aanbieders zetten de PDF's daar in plaats van op de productpagina)
+    for url in hub_pages(hubs, domain):
+        if _norm(url) in seen_pages:
+            continue
+        progress(f"Voorwaardenpagina lezen: {urlparse(url).path}")
+        try:
+            if not robots.allowed(url):
+                continue
+            r = polite_fetch(url)
+            if r.status_code < 400 and "html" in r.headers.get("content-type", "html"):
+                seen_pages.add(_norm(str(r.url)))
+                before = len(docs) + len(ipid_pages)
+                harvest(r.text, str(r.url), strict=True)
+                text = main_text(r.text)
+                if len(docs) + len(ipid_pages) == before and len(text) > 800 and (specialist or CLASSIC.search(text[:3000])):
+                    # geen PDF's: de voorwaarden staan als tekst op de pagina zelf
+                    title = page_title(r.text) or url
+                    found_pages.append({"url": str(r.url), "title": title, "text": text,
+                                        **classify(f"{title} {urlparse(str(r.url)).path}")})
         except (FetchError, httpx.HTTPError) as exc:
             skipped.append(f"{url}: {str(exc)[:100] or type(exc).__name__}")
     # Verzekeringskaarten-platform: pagina → PDF-download
@@ -217,17 +351,56 @@ def crawl_provider(client: httpx.Client, robots: _Robots, website: str, delay: f
             if r.status_code >= 400:
                 continue
             title = page_title(r.text) or ltext or link
-            label = f"{title} {ltext} {link}"
+            label = f"{title} {ltext} {urlparse(link).path}"
             pdfs = [u for u, _ in _links(r.text, str(r.url)) if is_pdf_url(u) and (urlparse(u).hostname or "").lower() in IPID_HOSTS]
             target = pdfs[0] if pdfs else None
             if target:
-                c = classify(label)
+                lt = clean_link_text(ltext)
+                c = classify(f"{lt} {title} {urlparse(link).path} {urlparse(target).path}")
                 c["document_type"] = "verzekeringskaart"
-                docs.setdefault(target, {"url": target, "title": f"Verzekeringskaart {ltext or title}".strip(), "page": origin,
-                                         "official": True, **c})
+                names = [n for n in (lt if not GENERIC_LINK.search(lt or "hier") else "", title, _title("", target)) if n]
+                # kies een naam waaruit het dekkingsniveau blijkt (bijv. 'Auto WA + Casco Beperkt')
+                name = next((n for n in names if classify(n)["coverage_level"] == c["coverage_level"]), names[0] if names else "")
+                name = re.sub(r"^(verzekeringskaart\s*)+", "", name, flags=re.I).strip()
+                docs.setdefault(target, {"url": target, "title": f"Verzekeringskaart {name}".strip()[:200],
+                                         "page": origin, "official": True, **c})
         except (FetchError, httpx.HTTPError) as exc:
             skipped.append(f"{link}: {str(exc)[:100] or type(exc).__name__}")
+    _dedupe_versions(docs)
     return {"pages": found_pages, "documents": list(docs.values()), "skipped": skipped, "domain": domain}
+
+
+def _dedupe_versions(docs: dict) -> None:
+    """Meerdere versies van dezelfde voorwaarden (bijv. VTR 2.1 en 2.2): alleen de nieuwste houden."""
+    def key(d):
+        t = re.sub(r"\b(versie|v)?\s*\d+([.,]\d+)*\.?\b", "", d["title"].lower())
+        return (re.sub(r"\W+", " ", t).strip(), d["coverage_level"], d["vehicle_category"], d["document_type"])
+
+    def ver(d):
+        return [int(x) for x in re.findall(r"\d+", d["title"] + " " + d["url"])][-4:]
+    def year(d):
+        ys = [int(y) for y in re.findall(r"20[12]\d", d["title"] + " " + urlparse(d["url"]).path)]
+        return max(ys) if ys else None
+    fam: dict = {}
+    for url, d in docs.items():
+        fam.setdefault((d["document_type"], d["vehicle_category"], d["coverage_level"]), []).append(url)
+    for urls in fam.values():
+        years = [year(docs[u]) for u in urls if year(docs[u])]
+        if len(urls) > 1 and years:
+            newest = max(years)
+            for u in urls:
+                y = year(docs[u])
+                if y and y < newest - 1:
+                    docs.pop(u)  # oude jaargangen van dezelfde voorwaarden
+    groups: dict = {}
+    for url, d in docs.items():
+        groups.setdefault(key(d), []).append(url)
+    for urls in groups.values():
+        if len(urls) > 1:
+            best = max(urls, key=lambda u: ver(docs[u]))
+            for u in urls:
+                if u != best:
+                    docs.pop(u)
 
 
 PRICE = re.compile(r"(?:vanaf|al vanaf|vanaf slechts)\s*€\s?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:per|p\.?)\s*(maand|jaar|kwartaal)", re.I)
