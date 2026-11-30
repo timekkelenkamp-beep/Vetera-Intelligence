@@ -79,9 +79,31 @@ def test_ensure_providers(client):
     names = {p.name for p in out}
     assert {"Vetera", "ASR", "KNAC", "Howden", "Univé", "Veenstra & de Jong", "Kuiper Verzekeringen", "TVM", "GIO"} <= names
     provs = {p["name"]: p for p in client.get("/api/providers").json()}
-    assert provs["Hagerty"]["status"] == "afgewezen" and "Verenigd Koninkrijk" in provs["Hagerty"]["verification_note"]
+    assert provs["Hagerty"]["status"] == "actief" and provs["Hagerty"]["market"] == "VK"
+    assert provs["ANWB"]["market"] == "NL" and "Nationale-Nederlanden" in provs
     assert provs["Vetera"]["website"] == startpack.VETERA_WEBSITE
     st = client.get("/api/startpack/status").json()
     assert st["missing"] == []
     plan = client.post("/api/startpack/analyze", json={"dry_run": True}).json()
     assert plan["items"] == [] and plan["preview"]["estimated_cost_eur"] == 0
+
+
+def test_segments_only_for_teamleader(client):
+    vet, comp, vp, cp = _diff_setup(client)
+    yt = client.post("/api/providers", json={"name": "Youngtimer BV", "status": "actief"}).json()
+    yp = client.post("/api/products", json={"provider_id": yt["id"], "name": "Youngtimerpolis", "segment": "youngtimer"}).json()
+    uk = client.post("/api/providers", json={"name": "UK Classic", "status": "actief", "market": "VK"}).json()
+    client.post("/api/products", json={"provider_id": uk["id"], "name": "Classic policy"})
+    feats = {f["key"]: f["id"] for f in client.get("/api/features").json()}
+    client.post("/api/findings", json={"product_id": yp["id"], "feature_id": feats["dek_pechhulp"], "status": "gedekt"})
+    adv = [p["name"] for p in client.get("/api/insights/competitors").json()]
+    assert adv == ["Testverzekeraar"]                       # adviseur: alleen Nederlandse oldtimerpolissen
+    t = client.get("/api/insights/teamlead", params={"segment": "youngtimer"}).json()
+    assert [p["name"] for p in t["providers"]] == ["Youngtimer BV"] and t["providers"][0]["worse"] == 1
+    t2 = client.get("/api/insights/teamlead").json()
+    assert {p["name"] for p in t2["providers"]} == {"Testverzekeraar", "UK Classic"}
+    assert next(p for p in t2["providers"] if p["name"] == "UK Classic")["market"] == "VK"
+    assert t2["segment_counts"]["youngtimer"] == 1
+    card = client.get(f"/api/insights/talkcard/{yt['id']}", params={"segment": "youngtimer"}).json()
+    assert card["ready"] and card["segment"] == "youngtimer"
+    assert client.get(f"/api/insights/talkcard/{yt['id']}").json()["ready"] is False

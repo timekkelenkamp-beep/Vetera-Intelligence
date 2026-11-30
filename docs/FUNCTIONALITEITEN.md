@@ -147,8 +147,15 @@ Bovenaan kies je **Adviseur** of **Teamleider**; de keuze wordt per browser onth
   concurrenten in gesprekken genoemd worden, gewijzigde voorwaarden, hoeveel bevindingen door een mens zijn
   gecontroleerd en aanbevolen acties.
 
+## Segmenten: oldtimer, youngtimer, sportauto
+Elk product heeft een segment. De adviseur ziet alleen Nederlandse oldtimerpolissen. De teamleider kiest op de
+startpagina en bij Vergelijken ook Youngtimer of Sportauto en ziet buitenlandse polissen (bijv. Hagerty, VK), steeds
+vergeleken met de Vetera-oldtimerpolis.
+
 ## Startpakket
-Onder Meer → Startpakket: Vetera en de vaste concurrenten (ASR, KNAC, Howden, Univé, Veenstra & de Jong, Kuiper,
-TVM, GIO) worden klaargezet en hun actuele voorwaarden, verzekeringskaarten en productpagina's worden van de eigen
-websites opgehaald. Hagerty en Footman James staan erin maar worden niet vergeleken: zij bieden alleen Britse polissen.
+Onder Meer → Startpakket: Vetera en de vaste concurrenten worden klaargezet en hun actuele voorwaarden,
+verzekeringskaarten en productpagina's worden van de eigen websites opgehaald: ASR, KNAC, Howden (ook youngtimer- en
+sportwagensite), Univé, Veenstra & de Jong, Kuiper, TVM, GIO, ANWB, Unigarant, Nationale-Nederlanden, Interpolis
+(via Rabobank), De Goudse, De Zeeuwse, ZLM, VvAA, Alpina, Avéro Achmea, Porsche Verzekeringen en Hagerty (VK).
+Partijen die gezocht maar niet opgenomen zijn, staan met reden op de pagina (bijv. Footman James: robots.txt).
 Stap 3 laat AI de korte documenten lezen (eerst een kostenraming). ‘Opnieuw beginnen’ wist alles na een back-up.

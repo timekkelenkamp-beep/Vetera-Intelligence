@@ -81,6 +81,8 @@ export default function StartPack() {
                     <div className="flex items-center gap-2.5 font-semibold">
                       <ProviderLogo name={r.name} logoUrl={r.logo} size={26} id={r.id} isReference={r.is_reference} />
                       {r.name}
+                      {r.market !== "NL" && <span className="rounded bg-surface px-1.5 text-[11px] font-bold text-ink-muted">{r.market}</span>}
+                      {r.segments?.filter((x: string) => x !== "oldtimer").map((x: string) => <span key={x} className="rounded-full bg-[#f4f1ff] px-2 py-0.5 text-[11px] font-semibold text-[#6a4be6]">{x}</span>)}
                       {r.status === "afgewezen" && <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-muted" title={r.note}><Ban className="h-3 w-3" /> niet vergeleken</span>}
                     </div>
                     {r.status === "afgewezen" && <div className="mt-0.5 pl-9 text-[11.5px] text-ink-muted">{r.note}</div>}
@@ -95,6 +97,15 @@ export default function StartPack() {
           </table>
         )}
       </Card>
+
+      {st.data?.not_included?.length > 0 && (
+        <Card className="mt-6 p-5">
+          <div className="text-[15px] font-extrabold">Gezocht, maar niet opgenomen</div>
+          <ul className="mt-2 space-y-1 text-[13px]">
+            {st.data.not_included.map((n: any) => <li key={n.name}><b>{n.name}</b> <span className="text-ink-muted">· {n.reason}</span></li>)}
+          </ul>
+        </Card>
+      )}
 
       <Card className="mt-6 p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">

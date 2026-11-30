@@ -20,13 +20,15 @@ def status(db: Session = Depends(get_db)):
         docs = db.scalar(select(func.count(Document.id)).where(Document.provider_id == p.id)) or 0
         finds = db.scalar(select(func.count(Finding.id)).where(Finding.product_id.in_(pids),
                                                                Finding.is_current.is_(True))) if pids else 0
-        rows.append({"id": p.id, "name": p.name, "website": p.website, "status": p.status,
+        rows.append({"id": p.id, "name": p.name, "website": p.website, "status": p.status, "market": p.market or "NL",
+                     "segments": sorted({x.segment or "oldtimer" for x in p.products}),
                      "is_reference": p.is_reference, "products": len(pids),
                      "logo": f"/api/providers/{p.id}/logo" if p.logo_status == "goedgekeurd" else None, "documents": docs, "findings": finds or 0,
                      "note": p.verification_note if p.status == "afgewezen" else None})
     known = {c["name"].lower() for c in svc.COMPETITORS}
     missing = [c["name"] for c in svc.COMPETITORS if c["name"].lower() not in {r["name"].lower() for r in rows}]
-    return {"providers": rows, "missing": missing, "known": sorted(known)}
+    return {"providers": rows, "missing": missing, "known": sorted(known),
+            "not_included": [{"name": n, "reason": r} for n, r in svc.NOT_INCLUDED]}
 
 
 @router.post("/fetch")

@@ -74,10 +74,11 @@ def overview(product_ids: str, reference: int | None = None, level: str | None =
 
 # ---------------------------------------------------------------- rollen
 @router.get("/talkcard/{provider_id}")
-def talkcard_(provider_id: int, level: str | None = None, vehicle: str | None = None, db: Session = Depends(get_db)):
+def talkcard_(provider_id: int, level: str | None = None, vehicle: str | None = None, segment: str = "oldtimer",
+              db: Session = Depends(get_db)):
     from ..services import roles
     try:
-        return roles.talkcard(db, provider_id, level, vehicle)
+        return roles.talkcard(db, provider_id, level, vehicle, segment)
     except ValueError as e:
         raise HTTPException(404, str(e))
 
@@ -93,6 +94,13 @@ def mention_(data: dict, db: Session = Depends(get_db)):
 
 
 @router.get("/teamlead")
-def teamlead_(level: str | None = None, days: int = 90, db: Session = Depends(get_db)):
+def teamlead_(level: str | None = None, days: int = 90, segment: str = "oldtimer", foreign: bool = True,
+              db: Session = Depends(get_db)):
     from ..services import roles
-    return roles.teamlead(db, level, max(7, min(days, 365)))
+    return roles.teamlead(db, level, max(7, min(days, 365)), segment, foreign)
+
+
+@router.get("/competitors")
+def competitors_(segment: str = "oldtimer", foreign: bool = False, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.competitors(db, segment, foreign)

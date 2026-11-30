@@ -45,7 +45,11 @@ def test_classify():
     assert crawl.classify("Oldtimerauto WA Casco Beperkt VP OTA-WACB")["coverage_level"] == "wa_beperkt_casco"
     assert crawl.classify("Oldtimermotor WA Casco Allrisk")["vehicle_category"] == "motor"
     assert crawl.classify("Oldtimerauto WA VP OTA-WA") == {"vehicle_category": "auto", "coverage_level": "wa",
-                                                           "document_type": "polisvoorwaarden"}
+                                                           "document_type": "polisvoorwaarden", "segment": "oldtimer"}
+    assert crawl.classify("Youngtimer verzekering WA")["segment"] == "youngtimer"
+    assert crawl.classify("Sportwagen verzekering")["segment"] == "sportauto"
+    assert crawl.classify("Classic Car Policy Wording comprehensive")["coverage_level"] == "wa_volledig_casco"
+    assert crawl.classify("Third party, fire and theft")["coverage_level"] == "wa_brand_diefstal"
     assert crawl.classify("Algemene voorwaarden VP 2022-01")["document_type"] == "aanvullende_voorwaarden"
 
 

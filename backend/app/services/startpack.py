@@ -37,13 +37,69 @@ COMPETITORS = [
      "description": "TVM verzekeringen; oldtimerverzekering voor particulieren."},
     {"name": "GIO", "website": "https://gio.eu", "provider_type": "onbekend",
      "description": "GIO Klassiekerverzekering voor auto, motor en bromfiets."},
-    {"name": "Hagerty", "website": "https://www.hagerty.co.uk", "provider_type": "onbekend", "foreign": True,
-     "description": "Klassiekerverzekeraar in het Verenigd Koninkrijk en de VS. hagerty.nl is een ander bedrijf."},
-    {"name": "Footman James", "website": "https://www.footmanjames.co.uk", "provider_type": "tussenpersoon", "foreign": True,
-     "description": "Britse klassiekerverzekeraar (onderdeel van Everywhen)."},
+    {"name": "ANWB", "website": "https://www.anwb.nl", "provider_type": "distributeur",
+     "description": "ANWB Oldtimerverzekering voor auto en motor (FEHAC-erkend), uitgevoerd door Unigarant."},
+    {"name": "Unigarant", "website": "https://www.unigarant.nl", "provider_type": "verzekeraar",
+     "description": "Verzekeraar (ANWB-groep) met oldtimerverzekering voor auto en motor."},
+    {"name": "Nationale-Nederlanden", "website": "https://www.nn.nl", "provider_type": "verzekeraar",
+     "start_pages": ["https://www.nn.nl/Particulier/Verzekeren/Oldtimerverzekering.htm"],
+     "description": "Oldtimerverzekering voor auto's van minimaal 26 jaar oud."},
+    {"name": "Interpolis", "website": "https://www.rabobank.nl", "provider_type": "verzekeraar",
+     "start_pages": ["https://www.rabobank.nl/particulieren/verzekering/oldtimerverzekering"],
+     "description": "Interpolis Oldtimerverzekering, alleen af te sluiten via de Rabobank."},
+    {"name": "De Goudse", "website": "https://www.goudse.nl", "provider_type": "verzekeraar",
+     "description": "Klassieke autoverzekering als onderdeel van het Privé Pakket."},
+    {"name": "De Zeeuwse", "website": "https://www.dezeeuwse.nl", "provider_type": "verzekeraar",
+     "description": "Klassieke autoverzekering als onderdeel van het Privé Pakket."},
+    {"name": "ZLM", "website": "https://www.zlm.nl", "provider_type": "verzekeraar",
+     "description": "Onderlinge verzekeraar met oldtimerverzekering (WA en allrisk)."},
+    {"name": "VvAA", "website": "https://www.vvaa.nl", "provider_type": "tussenpersoon",
+     "description": "Ledenorganisatie voor zorgprofessionals met een eigen oldtimerverzekering."},
+    {"name": "Alpina", "website": "https://www.alpina.nl", "provider_type": "tussenpersoon",
+     "description": "Specialist in oldtimer-, youngtimer-, motor- en bromfietsverzekeringen."},
+    {"name": "Avéro Achmea", "website": "https://www.averoachmea.nl", "provider_type": "verzekeraar",
+     "description": "Oldtimerverzekering die alleen via adviseurs wordt verkocht (Particulier Opzeker).",
+     "documents": [
+         ("https://averoachmea.nl/-/media/files/zakelijk/voorwaarden-poz/voorwaarden-2025/voorwaarden-oldtimer-wa----old-bv-52-251.pdf",
+          "Voorwaarden Oldtimer WA OLD BV 52 251"),
+         ("https://averoachmea.nl/-/media/files/zakelijk/voorwaarden-poz/voorwaarden-2025/voorwaarden-oldtimer-wa-beperkt-casco---old-bv-50-251.pdf",
+          "Voorwaarden Oldtimer WA Beperkt Casco OLD BV 50 251"),
+         ("https://www.averoachmea.nl/-/media/files/zakelijk/voorwaarden-poz/voorwaarden-2025/voorwaarden-oldtimer-wa-volledig-casco---old-bv-51-251.pdf",
+          "Voorwaarden Oldtimer WA Volledig Casco OLD BV 51 251")]},
+    {"name": "Porsche Verzekeringen", "website": "https://www.porsche.com/netherlands/nl", "provider_type": "distributeur",
+     "segment": "sportauto",
+     "start_pages": ["https://www.porsche.com/netherlands/nl/service/financielediensten/verzekering/youngtimer-classic/",
+                     "https://www.porsche.com/netherlands/nl/service/financielediensten/verzekering/"],
+     "description": "Verzekeringen van Porsche Nederland, ook voor youngtimers en klassiekers."},
+    {"name": "Hagerty", "website": "https://www.hagerty.co.uk", "provider_type": "verzekeraar", "market": "VK",
+     "start_pages": ["https://www.hagerty.co.uk/insurance/classic-car-insurance/", "https://www.hagerty.co.uk/insurance/documents/"],
+     "description": "Klassiekerspecialist uit de VS; vergeleken wordt de Britse polis (hagerty.co.uk)."},
 ]
-FOREIGN_NOTE = ("Biedt geen Nederlandse oldtimerpolis aan (alleen Verenigd Koninkrijk). Daarom niet meegenomen in de "
-                "vergelijking; zet de status op 'actief' als dat verandert.")
+# Gezocht maar niet opgenomen, met reden (getoond in het startpakket)
+NOT_INCLUDED = [
+    ("Centraal Beheer en FBTO", "Hun websites weigeren geautomatiseerd ophalen; voeg documenten zo nodig handmatig toe."),
+    ("Reaal", "Geen oldtimerverzekering (meer) op de eigen website gevonden."),
+    ("Europeesche", "Is opgegaan in a.s.r."),
+    ("Bovemij", "Oldtimerpolis alleen via BOVAG-bedrijven; geen eigen productpagina."),
+    ("Allianz", "Alleen zakelijke verzekeringen op de Nederlandse website."),
+    ("Polis Direct en Verzekeruzelf", "Websites niet bereikbaar."),
+    ("Footman James (VK)", "Hun robots.txt staat geautomatiseerd ophalen niet toe; dat respecteren we."),
+]
+EXTRA_SITES = {"howden": [("https://www.youngtimer-verzekering.nl", "youngtimer"),
+                          ("https://www.sportwagen-verzekering.nl", "sportauto")]}
+
+
+def extra_sites(name: str) -> list[tuple[str, str]]:
+    return EXTRA_SITES.get((name or "").lower(), [])
+
+
+def crawl_options(name: str) -> dict:
+    c = next((c for c in COMPETITORS if c["name"].lower() == (name or "").lower()), {})
+    return {"start_pages": c.get("start_pages"), "direct_docs": c.get("documents"), "segment_hint": c.get("segment")}
+
+
+FOREIGN_NOTE = ("Buitenlandse polis (Verenigd Koninkrijk); alleen zichtbaar voor de teamleider, ter vergelijking met "
+                "Vetera. Niet af te sluiten voor Nederlandse kentekens.")
 
 # tabellen die bij 'Opnieuw beginnen' blijven bestaan
 KEEP_TABLES = {"features", "settings", "score_profiles", "import_mapping_templates", "alembic_version", "jobs",
@@ -98,15 +154,16 @@ def ensure_providers(db: Session) -> list[Provider]:
             audit(db, "provider", p.id, "aangemaakt", {"name": p.name, "bron": "startpakket"}, "systeem")
         p.website = p.website or c["website"]
         p.description = p.description or c["description"]
-        if c.get("foreign"):
-            if p.status == "te_beoordelen":
-                p.status = "afgewezen"
+        p.market = c.get("market", "NL")
+        if p.website != c["website"] and p.origin == "startlijst":
+            p.website = c["website"]
+        if p.status in ("te_beoordelen",) or (p.status == "afgewezen" and p.verification_note and "Verenigd Koninkrijk" in p.verification_note):
+            p.status = "actief"
+        if p.market != "NL":
             p.verification_note = FOREIGN_NOTE
         else:
-            if p.status == "te_beoordelen":
-                p.status = "actief"
             p.verification_note = p.verification_note or "Website gecontroleerd; producten en voorwaarden automatisch opgehaald."
-            out.append(p)
+        out.append(p)
     db.commit()
     return out
 
@@ -216,11 +273,12 @@ def analyze_all(db: Session, progress, version_ids: list[int] | None = None) -> 
             "cost_eur": round(sum(o.get("cost_eur") or 0 for o in out), 2)}
 
 
-STARTPACK_VERSION = 1
+STARTPACK_VERSION = 2
 
 
 def maybe_auto_start() -> int | None:
-    """Na een update eenmalig: back-up, alles wissen en het startpakket ophalen (zonder AI)."""
+    """Na een update eenmalig het startpakket ophalen (zonder AI). Alleen de eerste keer wordt eerst alles gewist
+    (na een back-up); bij een nieuwere startpakketversie worden alleen nieuwe aanbieders en documenten toegevoegd."""
     from ..db import SessionLocal
     from ..models import Setting
     from .jobs import start_job
@@ -229,6 +287,7 @@ def maybe_auto_start() -> int | None:
         st = db.get(Setting, "startpack_version")
         if st and (st.value or 0) >= STARTPACK_VERSION:
             return None
+        reset = st is None  # alleen de allereerste keer alles wissen; latere versies vullen alleen aan
         if st is None:
             st = Setting(key="startpack_version", value=STARTPACK_VERSION)
             db.add(st)
@@ -237,4 +296,4 @@ def maybe_auto_start() -> int | None:
         db.commit()  # vóór de taak, zodat een herstart hem niet nogmaals uitvoert
     finally:
         db.close()
-    return start_job("startpakket", fetch_all, True)
+    return start_job("startpakket", fetch_all, reset)

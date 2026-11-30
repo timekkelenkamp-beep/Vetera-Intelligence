@@ -35,6 +35,7 @@ class Provider(TimestampMixin, Base):
     # verzekeraar | gevolmachtigde | tussenpersoon | distributeur | onbekend
     provider_type: Mapped[str] = mapped_column(String(40), default="onbekend")
     is_reference: Mapped[bool] = mapped_column(Boolean, default=False)  # Vetera
+    market: Mapped[str] = mapped_column(String(10), default="NL", server_default="NL")  # NL | VK | VS
     # actief | te_beoordelen | afgewezen | samengevoegd
     status: Mapped[str] = mapped_column(String(30), default="te_beoordelen")
     merged_into_id: Mapped[int | None] = mapped_column(ForeignKey("providers.id"))
@@ -73,6 +74,7 @@ class Product(TimestampMixin, Base):
     canonical_product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))
     name: Mapped[str] = mapped_column(String(300))
     vehicle_category: Mapped[str] = mapped_column(String(30), default="auto")  # auto|motor|bromfiets|meerdere
+    segment: Mapped[str] = mapped_column(String(20), default="oldtimer", server_default="oldtimer")  # oldtimer|youngtimer|sportauto
     description: Mapped[str | None] = mapped_column(Text)
     url: Mapped[str | None] = mapped_column(String(1000))
     status: Mapped[str] = mapped_column(String(30), default="actief")  # actief|te_beoordelen|beeindigd

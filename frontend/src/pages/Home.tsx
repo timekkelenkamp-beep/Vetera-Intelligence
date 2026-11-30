@@ -38,8 +38,8 @@ function AdvisorHome() {
   const level = params.get("level") || "";
   const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k); setParams(p, { replace: true }); };
   const [q, setQ] = React.useState("");
-  const provs = useQuery({ queryKey: ["providers"], queryFn: () => api.get<any[]>("/providers") });
-  const list = (provs.data || []).filter((p) => !p.is_reference && p.status === "actief");
+  const provs = useQuery({ queryKey: ["providers", "competitors", "oldtimer"], queryFn: () => api.get<any[]>("/insights/competitors", { segment: "oldtimer" }) });
+  const list = provs.data || [];
   const shown = list.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
 
   if (provs.isLoading) return <Loading />;
@@ -64,7 +64,7 @@ function AdvisorHome() {
           <button key={p.id} onClick={() => set("c", String(p.id))}
             className={cn("flex h-11 items-center gap-2.5 rounded-[14px] bg-white pl-1.5 pr-4 text-[14px] font-semibold shadow-soft ring-1 transition-all hover:-translate-y-[1px] hover:shadow-lift",
               pid === p.id ? "ring-2 ring-[#00866f] text-ink" : "ring-line text-ink-soft")}>
-            <ProviderLogo name={p.name} logoUrl={p.logo_url} size={32} id={p.id} />
+            <ProviderLogo name={p.name} logoUrl={p.logo} size={32} id={p.id} />
             {p.name}
           </button>
         ))}
@@ -124,9 +124,9 @@ function Column({ title, icon, items, tone, other, empty, accent }: { title: str
   );
 }
 
-function TalkCard({ pid, level, vehicle, onVehicle }: { pid: number; level: string; vehicle: string; onVehicle: (v: string) => void }) {
+function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pid: number; level: string; vehicle: string; onVehicle: (v: string) => void; segment?: string }) {
   const nav = useNavigate();
-  const { data, isLoading } = useQuery({ queryKey: ["talkcard", pid, level, vehicle], queryFn: () => api.get(`/insights/talkcard/${pid}`, { level: level || undefined, vehicle: vehicle || undefined }) });
+  const { data, isLoading } = useQuery({ queryKey: ["talkcard", pid, level, vehicle, segment], queryFn: () => api.get(`/insights/talkcard/${pid}`, { level: level || undefined, vehicle: vehicle || undefined, segment }) });
   const [logged, setLogged] = React.useState<string | null>(null);
   React.useEffect(() => setLogged(null), [pid]);
   if (isLoading || !data) return <Loading />;
@@ -149,7 +149,7 @@ function TalkCard({ pid, level, vehicle, onVehicle }: { pid: number; level: stri
         <div className="flex flex-wrap items-center gap-4 px-6 py-5" style={{ background: "linear-gradient(120deg,#f0fbf8 0%,#f4f1ff 100%)" }}>
           <ProviderLogo name={name} logoUrl={data.provider.logo} size={52} id={pid} />
           <div className="min-w-0 flex-1">
-            <div className="text-[22px] font-extrabold tracking-tight">Vetera vs {name}</div>
+            <div className="flex items-center gap-2 text-[22px] font-extrabold tracking-tight">Vetera vs {name}{data.market !== "NL" && <span className="rounded-md bg-white px-1.5 text-[12px] font-bold text-ink-muted ring-1 ring-line">{data.market}</span>}</div>
             {data.vehicles.length > 0 && (
               <div className="mb-1 mt-1 inline-flex gap-1 rounded-[10px] bg-white/80 p-0.5 ring-1 ring-line">
                 {data.vehicles.map((v: string) => (
@@ -251,9 +251,14 @@ function TeamleadHome() {
   const nav = useNavigate();
   const [level, setLevel] = React.useState("");
   const [days, setDays] = React.useState(90);
-  const { data, isLoading } = useQuery({ queryKey: ["teamlead", level, days], queryFn: () => api.get("/insights/teamlead", { level: level || undefined, days }) });
+  const [segment, setSegment] = React.useState("oldtimer");
+  const [foreign, setForeign] = React.useState(true);
+  const [sel, setSel] = React.useState<number | null>(null);
+  const [veh, setVeh] = React.useState("");
+  const { data, isLoading } = useQuery({ queryKey: ["teamlead", level, days, segment, foreign], queryFn: () => api.get("/insights/teamlead", { level: level || undefined, days, segment, foreign }), placeholderData: (p) => p });
+  React.useEffect(() => { setSel(null); setVeh(""); }, [segment]);
   if (isLoading || !data) return <Loading />;
-  if (!data.providers.length) return <StartHint />;
+  if (!data.providers.length && !Object.keys(data.segment_counts || {}).length) return <StartHint />;
   const q = data.quality;
   const pct = q.findings ? Math.round((q.reviewed / q.findings) * 100) : 0;
   const maxBar = Math.max(1, ...data.providers.map((p: any) => Math.max(p.better, p.worse)));
@@ -264,9 +269,19 @@ function TeamleadHome() {
         <div>
           <div className="text-[13px] font-semibold text-[#6a4be6]">Marktbeeld</div>
           <h1 className="text-[32px] font-extrabold tracking-tightest">Hoe staat Vetera ervoor?</h1>
-          <p className="mt-1 text-[14px] text-ink-muted">Vetera tegenover {data.providers.length} concurrenten, op basis van hun actuele voorwaarden.</p>
+          <p className="mt-1 text-[14px] text-ink-muted">Vetera tegenover {data.providers.length} {SEG_NAME[segment]}producten, op basis van hun actuele voorwaarden.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex gap-1 rounded-[14px] bg-white p-1 shadow-soft ring-1 ring-line">
+            {Object.entries(data.segments as Record<string, string>).map(([k, l]) => (
+              <button key={k} onClick={() => setSegment(k)} className={cn("h-8 rounded-[10px] px-3 text-[13px] font-semibold", segment === k ? "bg-[#6a4be6] text-white" : "text-ink-muted hover:bg-surface hover:text-ink")}>
+                {l} <span className="opacity-70 tabular">{data.segment_counts?.[k] || 0}</span>
+              </button>
+            ))}
+          </div>
+          <label className="flex h-10 items-center gap-2 rounded-[12px] bg-white px-3 text-[13px] font-semibold shadow-soft ring-1 ring-line">
+            <input type="checkbox" checked={foreign} onChange={(e) => setForeign(e.target.checked)} className="h-4 w-4 accent-[#6a4be6]" /> Buitenland
+          </label>
           <LevelPicker value={level} onChange={setLevel} />
           <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Periode" className="h-10 rounded-[12px] border-0 bg-white px-3 text-[13px] font-semibold shadow-soft ring-1 ring-line">
             <option value={30}>30 dagen</option><option value={90}>90 dagen</option><option value={365}>12 maanden</option>
@@ -312,8 +327,9 @@ function TeamleadHome() {
             </tr></thead>
             <tbody>
               {data.providers.map((p: any) => (
-                <tr key={p.id} onClick={() => nav(`/?c=${p.id}`)} className="cursor-pointer border-t border-line hover:bg-surface/60">
-                  <td className="px-5 py-2.5"><div className="flex items-center gap-2.5 font-semibold"><ProviderLogo name={p.name} logoUrl={p.logo} size={28} id={p.id} />{p.name}</div></td>
+                <tr key={p.id} onClick={() => setSel(sel === p.id ? null : p.id)} className={cn("cursor-pointer border-t border-line hover:bg-surface/60", sel === p.id && "bg-[#f4f1ff]")}>
+                  <td className="px-5 py-2.5"><div className="flex items-center gap-2.5"><ProviderLogo name={p.name} logoUrl={p.logo} size={28} id={p.id} />
+                    <div><div className="flex items-center gap-1.5 font-semibold">{p.name}{p.market !== "NL" && <span className="rounded bg-surface px-1 text-[10.5px] font-bold text-ink-muted">{p.market}</span>}</div><div className="text-[11.5px] text-ink-muted">{p.product}</div></div></div></td>
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-1.5">
                       <div className="flex w-[110px] justify-end"><div className="h-3 rounded-l-md bg-[#00a383]" style={{ width: `${(p.better / maxBar) * 100}%` }} /></div>
@@ -329,8 +345,10 @@ function TeamleadHome() {
             </tbody>
           </table>
         </div>
-        <p className="border-t border-line px-5 py-2.5 text-[11.5px] text-ink-muted">Prijs: positief = concurrent duurder dan Vetera. Klik op een rij voor de gesprekskaart.</p>
+        {!data.providers.length && <p className="px-5 py-4 text-[13px] text-ink-muted">Nog geen {SEG_NAME[segment]}producten gevonden.</p>}
+        <p className="border-t border-line px-5 py-2.5 text-[11.5px] text-ink-muted">Prijs: positief = concurrent duurder dan Vetera. Klik op een rij voor de voor- en nadelen.{segment !== "oldtimer" && " Vetera heeft geen eigen " + SEG_NAME[segment] + "product; er wordt vergeleken met de Vetera-oldtimerpolis."}</p>
       </Card>
+      {sel && <TalkCard pid={sel} level={level} vehicle={veh} onVehicle={setVeh} segment={segment} />}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="p-5">
@@ -367,6 +385,8 @@ function TeamleadHome() {
     </div>
   );
 }
+
+const SEG_NAME: Record<string, string> = { oldtimer: "oldtimer", youngtimer: "youngtimer", sportauto: "sportauto" };
 
 const ACTION_BG: Record<string, string> = { product: "#ffeceb", training: "#fff2e3", verkoop: "#e3f7f1", kwaliteit: "#efeaff", premie: "#e7f0fc" };
 

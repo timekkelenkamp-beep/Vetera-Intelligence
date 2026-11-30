@@ -122,7 +122,18 @@ def start(db: Session, provider_id: int, dry_run: bool, progress=None, ai_fallba
     delay = float(get_setting(db, "monitor_request_delay_s", 3) or 0)
     with make_client() as client:
         robots = _Robots(client, get_settings().user_agent)
-        found = crawl.crawl_provider(client, robots, prov.website, delay=min(delay, 3), progress=progress)
+        from .startpack import crawl_options, extra_sites
+        found = crawl.crawl_provider(client, robots, prov.website, delay=min(delay, 3), progress=progress,
+                                     **crawl_options(prov.name))
+        for url, seg in extra_sites(prov.name):
+            # aparte websites van dezelfde aanbieder (bijv. Howden: youngtimer- en sportwagensite)
+            more = crawl.crawl_provider(client, robots, url, delay=min(delay, 3), progress=progress, segment_hint=seg)
+            for x in more["pages"] + more["documents"]:
+                x["segment"] = seg if x.get("segment") in (None, "oldtimer") else x["segment"]
+            seen = {x["url"] for x in found["documents"]}
+            found["documents"] += [d for d in more["documents"] if d["url"] not in seen]
+            found["pages"] += more["pages"]
+            found["skipped"] += more["skipped"]
     candidates = crawl_candidates(db, prov, found)
     analysis, notes = None, None
     if ai_fallback and len([d for d in candidates["documents"] if d["kind"] == "document"]) < 2:
@@ -148,54 +159,68 @@ def start(db: Session, provider_id: int, dry_run: bool, progress=None, ai_fallba
     return {"analysis_id": analysis.id, "cost_eur": analysis.cost_estimate or 0, "notes": notes, **candidates}
 
 
+SEGMENT_NAMES = {"oldtimer": "Oldtimerverzekering", "youngtimer": "Youngtimerverzekering", "sportauto": "Sportautoverzekering"}
+
+
 def crawl_candidates(db: Session, prov: Provider, found: dict) -> dict:
-    """Zet de websiteverkenning om in kandidaten: één product per voertuigsoort, documenten per dekking."""
+    """Zet de websiteverkenning om in kandidaten: per segment (oldtimer/youngtimer/sportauto) één product per
+    voertuigsoort als er aparte voorwaarden per voertuig zijn, anders één product; documenten per dekking."""
     known_urls = {s.url for s in db.scalars(select(Source).where(Source.url.is_not(None)))}
-    existing = {normalize_text(p.name): p.id for p in db.scalars(select(Product).where(Product.provider_id == prov.id))}
-    existing_by_vehicle = {}
-    for p in db.scalars(select(Product).where(Product.provider_id == prov.id)):
-        existing_by_vehicle.setdefault(p.vehicle_category, p.id)
-    # aparte producten per voertuigsoort alleen als er ook aparte voorwaarden per voertuig zijn (zoals bij ASR);
-    # anders één product dat voor alle klassiekers geldt
-    vehicles = [v for v in ("auto", "motor", "bromfiets")
-                if any(x.get("vehicle_category") == v and x["document_type"] in ("polisvoorwaarden", "verzekeringskaart")
-                       for x in found["documents"])]
-    single = None
-    if len(vehicles) < 2 and (found["documents"] or found["pages"]):
-        seen_v = {x.get("vehicle_category") for x in found["pages"] + found["documents"]} - {None}
-        single = vehicles[0] if vehicles else ("meerdere" if len(seen_v) > 1 else next(iter(seen_v), "auto"))
-        vehicles = [single]
+    existing_products = list(db.scalars(select(Product).where(Product.provider_id == prov.id)))
+    existing = {normalize_text(p.name): p.id for p in existing_products}
     products, documents, premiums = [], [], []
-    keys = {}
-    for v in vehicles:
-        key = f"p{len(products) + 1}"
-        keys[v] = key
-        page = next((x for x in found["pages"] if x.get("vehicle_category") == v), None) or \
-            (found["pages"][0] if found["pages"] else None)
-        name = "Oldtimerverzekering" if single else f"Oldtimerverzekering {VEHICLE_NAMES[v]}"
-        products.append({"id": key, "name": name, "vehicle_category": v, "page_url": page["url"] if page else None,
-                         "risk_carrier": None, "selected": True,
-                         "existing_product_id": existing.get(normalize_text(name)) or existing_by_vehicle.get(v),
-                         "levels": sorted({d["coverage_level"] for d in found["documents"]
-                                           if (single or d.get("vehicle_category") in (v, None)) and d.get("coverage_level")},
-                                          key=lambda lv: list(COVERAGE_LEVELS).index(lv))})
-    first = products[0]["id"] if products else None
-    if single:
-        keys = {}
+    keymap: dict[tuple, str] = {}
+    first_of: dict[str, str] = {}
+    for seg in crawl.SEGMENTS:
+        sdocs = [d for d in found["documents"] if d.get("segment", "oldtimer") == seg]
+        spages = [p for p in found["pages"] if p.get("segment", "oldtimer") == seg]
+        if not sdocs and not [p for p in spages if len(p["text"]) >= 400]:
+            continue
+        vehicles = [v for v in ("auto", "motor", "bromfiets")
+                    if any(x.get("vehicle_category") == v and x["document_type"] in ("polisvoorwaarden", "verzekeringskaart")
+                           for x in sdocs)]
+        single = None
+        if len(vehicles) < 2:
+            seen_v = {x.get("vehicle_category") for x in spages + sdocs} - {None}
+            single = vehicles[0] if vehicles else ("meerdere" if len(seen_v) > 1 else next(iter(seen_v), "auto"))
+            vehicles = [single]
+        for v in vehicles:
+            key = f"p{len(products) + 1}"
+            keymap[(seg, v)] = key
+            first_of.setdefault(seg, key)
+            page = next((x for x in spages if x.get("vehicle_category") == v), None) or (spages[0] if spages else None)
+            name = SEGMENT_NAMES[seg] if single else f"{SEGMENT_NAMES[seg]} {VEHICLE_NAMES[v]}"
+            match = existing.get(normalize_text(name)) or next(
+                (p.id for p in existing_products if (p.segment or "oldtimer") == seg and p.vehicle_category == v), None)
+            products.append({"id": key, "name": name, "vehicle_category": v, "segment": seg,
+                             "page_url": page["url"] if page else None, "risk_carrier": None, "selected": True,
+                             "existing_product_id": match,
+                             "levels": sorted({d["coverage_level"] for d in sdocs
+                                               if (single or d.get("vehicle_category") in (v, None)) and d.get("coverage_level")},
+                                              key=lambda lv: list(COVERAGE_LEVELS).index(lv))})
+        if single:
+            keymap = {k: v for k, v in keymap.items() if k[0] != seg}
+
+    def pkey(x):
+        seg = x.get("segment", "oldtimer")
+        return keymap.get((seg, x.get("vehicle_category"))) or first_of.get(seg)
+
     for d in sorted(found["documents"], key=lambda d: (d["document_type"] != "verzekeringskaart", d["title"])):
+        if not pkey(d):
+            continue
         documents.append({"id": f"d{len(documents) + 1}", "kind": "document", "url": d["url"], "title": d["title"][:300],
                           "document_type": d["document_type"], "coverage_level": d.get("coverage_level"),
-                          "vehicle_category": d.get("vehicle_category"),
-                          "product": keys.get(d.get("vehicle_category")) or first, "official": d["official"],
+                          "vehicle_category": d.get("vehicle_category"), "segment": d.get("segment", "oldtimer"),
+                          "product": pkey(d), "official": d["official"],
                           "known": d["url"] in known_urls, "origin": "website",
                           "selected": d["url"] not in known_urls})
     for pg in found["pages"]:
-        if len(pg["text"]) < 400:
+        if len(pg["text"]) < 400 or not pkey(pg):
             continue
         documents.append({"id": f"d{len(documents) + 1}", "kind": "pagina", "url": pg["url"],
                           "title": f"Productpagina: {pg['title']}"[:300], "document_type": "productinformatie",
                           "coverage_level": None, "vehicle_category": pg.get("vehicle_category"),
-                          "product": keys.get(pg.get("vehicle_category")) or first, "official": True,
+                          "segment": pg.get("segment", "oldtimer"), "product": pkey(pg), "official": True,
                           "known": pg["url"] in known_urls, "origin": "website", "text": pg["text"],
                           "selected": pg["url"] not in known_urls})
         for pm in crawl.price_mentions(pg["text"]):
@@ -203,7 +228,7 @@ def crawl_candidates(db: Session, prov: Provider, found: dict) -> dict:
                 amount = parse_amount(pm["amount"])
             except ValueError:
                 continue
-            premiums.append({"id": f"r{len(premiums) + 1}", "product": keys.get(pg.get("vehicle_category")) or first,
+            premiums.append({"id": f"r{len(premiums) + 1}", "product": pkey(pg),
                              "amount": amount, "period": pm["period"], "coverage": None, "conditions": "vanaf-prijs, "
                              "voorwaarden onbekend", "quote": pm["quote"], "page_url": pg["url"], "verified": True,
                              "selected": amount is not None})
@@ -355,6 +380,7 @@ def import_selected(db: Session, provider_id: int, analysis_id: int, selection: 
             product_ids[p["id"]] = p["existing_product_id"]
             continue
         prod = Product(provider_id=prov.id, name=p["name"], vehicle_category=p["vehicle_category"], url=p.get("page_url"),
+                       segment=p.get("segment") or "oldtimer",
                        status="te_beoordelen",
                        notes=f"Automatisch gevonden op {domain}" + (f"; risicodrager volgens website: {p['risk_carrier']}"
                                                                      if p.get("risk_carrier") else "") + ". Controleer.")

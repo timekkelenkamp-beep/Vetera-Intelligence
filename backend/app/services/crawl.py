@@ -18,8 +18,22 @@ import httpx
 from .monitor import FetchError, _Robots, fetch, validate_external_url
 
 IPID_HOSTS = {"verzekeringskaarten.nl", "www.verzekeringskaarten.nl"}
-CLASSIC = re.compile(r"oldtimer|klassie|classic|youngtimer|veteraan|old-timer", re.I)
-DOC_WORDS = re.compile(r"voorwaarden|ipid|verzekeringskaart|informatiedocument|clausule|productinformatie|\bvp\b", re.I)
+CLASSIC = re.compile(r"oldtimer|klassie|classic|youngtimer|veteraan|old-timer|sportwagen|sportauto|sports-?car|"
+                     r"supercar|prestige|exclusieve-auto|collector|high-value|vintage", re.I)
+DOC_WORDS = re.compile(r"voorwaarden|ipid|verzekeringskaart|informatiedocument|clausule|productinformatie|\bvp\b|"
+                       r"policy[ -_]?wording|policy[ -_]?document|policy[ -_]?booklet|key[ -_]?facts", re.I)
+SEGMENTS = ("oldtimer", "youngtimer", "sportauto")
+
+
+def segment_of(text: str) -> str | None:
+    t = (text or "").lower()
+    if re.search(r"youngtimer|young-timer|jonge klassieker", t):
+        return "youngtimer"
+    if re.search(r"sportwagen|sportauto|sports ?car|supercar|exclusieve auto|prestige|high[ -]value", t):
+        return "sportauto"
+    if re.search(r"oldtimer|klassie|classic|veteraan|vintage", t):
+        return "oldtimer"
+    return None
 
 
 def domain_of(url: str | None) -> str | None:
@@ -39,10 +53,14 @@ def on_domain(url: str, domain: str) -> bool:
 def classify(text: str) -> dict:
     """Voertuig, dekkingsniveau en documenttype uit titel/URL."""
     t = text.lower().replace("_", " ").replace("-", " ")
-    vehicle = ("motor" if re.search(r"motor(?!rijtuig)|motorfiets", t) else
+    vehicle = ("motor" if re.search(r"motor(?!rijtuig|voertuig| insurance)|motorfiets|motorcycle|motorbike", t) else
                "bromfiets" if re.search(r"brom|snor|scooter", t) else
-               "auto" if re.search(r"auto|personen", t) else None)
-    if re.search(r"allrisk|all risk|volledig casco|casco volledig|uitgebreid", t):
+               "auto" if re.search(r"auto|personen|\bcars?\b", t) else None)
+    if re.search(r"third party,? fire|fire (and|&) theft", t):
+        level = "wa_brand_diefstal"
+    elif re.search(r"third party only", t):
+        level = "wa"
+    elif re.search(r"allrisk|all risk|volledig casco|casco volledig|uitgebreid|comprehensive", t):
         level = "wa_volledig_casco"
     elif re.search(r"beperkt", t):
         level = "wa_beperkt_casco"
@@ -54,23 +72,25 @@ def classify(text: str) -> dict:
         level = "wa"
     else:
         level = None
-    if re.search(r"verzekeringskaart|ipid|informatiedocument", t):
+    if re.search(r"verzekeringskaart|ipid|informatiedocument|insurance product information", t):
         dtype = "verzekeringskaart"
     elif re.search(r"algemene voorwaarden|algemene polisvoorwaarden|algemeen particulier|voorwaarden algemeen", t):
         dtype = "aanvullende_voorwaarden"
     elif re.search(r"clausule", t):
         dtype = "clausule"
-    elif re.search(r"voorwaarden|\bvp\b", t):
+    elif re.search(r"voorwaarden|\bvp\b|policy wording|policy document|policy booklet|\bpolicy\b", t):
         dtype = "polisvoorwaarden"
     else:
         dtype = "overig"
-    return {"vehicle_category": vehicle, "coverage_level": level, "document_type": dtype}
+    return {"vehicle_category": vehicle, "coverage_level": level, "document_type": dtype, "segment": segment_of(t)}
 
 
 def _links(html: str, base: str) -> list[tuple[str, str]]:
     out = []
     for m in re.finditer(r"<a\b[^>]*?href=[\"']([^\"'#]+)[\"'][^>]*>(.*?)</a>", html, flags=re.S | re.I):
-        text = re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", " ", m.group(2)))).strip()
+        inner = re.sub(r"<(style|script|svg)[^>]*>.*?</\1>", " ", m.group(2), flags=re.S | re.I)
+        text = re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", " ", inner))).strip()
+        text = re.sub(r"\.css-[\w-]+\{[^}]*\}", " ", text).strip()
         out.append((urljoin(base, htmllib.unescape(m.group(1).strip())), text[:200]))
     return out
 
@@ -149,19 +169,20 @@ def _fix_host(url: str, host: str | None) -> str:
     return url
 
 
-SKIP_PATH = re.compile(r"zakelijk|contact|bedrijf|ondernem|blog|nieuws|news|artikel|vacature|verhal|bedankt|thank|club|"
+SKIP_PATH = re.compile(r"zakelijk|contact|articles?/|bedrijf|ondernem|blog|nieuws|news|artikel|vacature|verhal|bedankt|thank|club|"
                        r"evenement|interclassic|dag-|oldtimerdag|beurs|sitemap|wegenbelasting|jubileren|camper|premie|berekenen|offerte|chassisnummer|vanaf-\d", re.I)
 SUB_PATH = re.compile(r"vraag|vragen|faq|schade|klantenservice|groene-kaart|taxatie|beveilig|aanvullend|offerte|contact|"
                       r"premie-berekenen|wijzig|opzeggen", re.I)
 BRANDS = re.compile(r"\b(bmw|citro|mercedes|porsche|volvo|vw|volkswagen|ford|fiat|jaguar|triumph|mg|alfa|"
                     r"opel|peugeot|renault|saab|harley|ducati|honda|yamaha|kawasaki|vespa|puch|solex)", re.I)
-HUB = re.compile(r"voorwaarden|downloads?(/|$)|documenten|polisvoorwaarden", re.I)
+HUB = re.compile(r"voorwaarden|downloads?(/|$)|documenten|polisvoorwaarden|insurance/documents|policy-documents", re.I)
 PRODUCT_WORDS = re.compile(r"verzekeringen?/(auto|motor|brom|scooter)|/(auto|motor|bromfiets)(verzekering)?/?$", re.I)
 OTHER_PRODUCTS = re.compile(r"personenauto|bestelauto|vrachtwagen|boot|woon|inboedel|opstal|reis|zorg|leven|"
                             r"bedrijf|zakelijk|rechtsbijstand|arag|betalingsachterstand|folder|dienstenwijzer|"
                             r"privacy|klacht|cookie|aov|arbeidsongeschikt|wia|excedent|camper|tesla|elektrisch|webshop|"
-                            r"ongevallen|inzittenden|opzittenden|verhaal|uitvaart|pensioen", re.I)
-GENERIC_LINK = re.compile(r"^(hier|klik hier|download|downloaden|pdf|bekijk|lees meer|meer info|link)\b|"
+                            r"ongevallen|inzittenden|opzittenden|verhaal|uitvaart|pensioen|leverings|betalingsvoorwaarden|"
+                            r"financieel|hypothe|lawshield|legal|breakdown", re.I)
+GENERIC_LINK = re.compile(r"^(hier|klik hier|download|downloaden|pdf|bekijk|lees meer|meer info|link|here|click here|view|read more)\b|"
                           r"^(de |onze )?(polis)?voorwaarden$|^verzekeringskaart(en)?$", re.I)
 
 
@@ -203,11 +224,12 @@ def product_pages(urls: list[str], domain: str, prefix: str = "") -> list[str]:
             if re.search(r"vergelijk|wanneer|waarom|tips|uitleg|wat-is", path):
                 score -= 6
         scored.append((score, u))
-    if not specialist and any("verzeker" in urlparse(u).path.lower() for _, u in scored):
-        scored = [(sc, u) for sc, u in scored if "verzeker" in urlparse(u).path.lower()]
+    ins = re.compile(r"verzeker|insurance|cover")
+    if not specialist and any(ins.search(urlparse(u).path.lower()) for _, u in scored):
+        scored = [(sc, u) for sc, u in scored if ins.search(urlparse(u).path.lower())]
     scored = [(sc - (6 if urlparse(u).path.rstrip("/").rsplit("/", 1)[-1].count("-") >= 4 else 0), u) for sc, u in scored]
     scored.sort(key=lambda x: -x[0])
-    return [u for sc, u in scored[:6] if sc > -3]
+    return [u for sc, u in scored[:8] if sc > -3]
 
 
 def hub_pages(urls: list[str], domain: str) -> list[str]:
@@ -243,7 +265,9 @@ def _title(ltext: str, url: str) -> str:
     return ltext[:200]
 
 
-def crawl_provider(client: httpx.Client, robots: _Robots, website: str, delay: float = 2.0, progress=None) -> dict:
+def crawl_provider(client: httpx.Client, robots: _Robots, website: str, delay: float = 2.0, progress=None,
+                   segment_hint: str | None = None, start_pages: list[str] | None = None,
+                   direct_docs: list[tuple[str, str]] | None = None) -> dict:
     progress = progress or (lambda *a, **k: None)
     full = website if "://" in website else "https://" + website
     domain = domain_of(full)
@@ -262,6 +286,8 @@ def crawl_provider(client: httpx.Client, robots: _Robots, website: str, delay: f
                                   [u for u, _ in home_links], domain, prefix)
         except (FetchError, httpx.HTTPError):
             pages = []
+    if start_pages:
+        pages = list(dict.fromkeys(start_pages + pages))[:8]
     hubs = hub_pages(site_urls, domain)
     specialist = bool(pages) and not any(CLASSIC.search(urlparse(u).path) for u in pages)
     found_pages, docs, ipid_pages, skipped = [], {}, [], []
@@ -366,7 +392,12 @@ def crawl_provider(client: httpx.Client, robots: _Robots, website: str, delay: f
                                          "page": origin, "official": True, **c})
         except (FetchError, httpx.HTTPError) as exc:
             skipped.append(f"{link}: {str(exc)[:100] or type(exc).__name__}")
+    for url, title in direct_docs or []:
+        # vaste, officiële documentlinks (bijv. voorwaarden die alleen via adviseurs worden verspreid)
+        docs.setdefault(url, {"url": url, "title": title, "page": None, "official": True, **classify(f"{title} {url}")})
     _dedupe_versions(docs)
+    for x in found_pages + list(docs.values()):
+        x["segment"] = x.get("segment") or segment_hint or "oldtimer"
     return {"pages": found_pages, "documents": list(docs.values()), "skipped": skipped, "domain": domain}
 
 

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useRole } from "@/lib/role";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createColumnHelper, flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type SortingState, type VisibilityState } from "@tanstack/react-table";
@@ -18,9 +19,17 @@ import { Badge, Button, Card, EmptyState, Input, Loading, Notice, PageHeader, Se
 
 type View = "overzicht" | "kaarten" | "tabel" | "scores" | "positionering" | "watals";
 
+const SEG_LABEL: Record<string, string> = { oldtimer: "Oldtimer", youngtimer: "Youngtimer", sportauto: "Sportauto" };
+
 export default function Conditions() {
   const [params, setParams] = useSearchParams();
-  const all = useProducts();
+  const raw = useProducts();
+  const [role] = useRole();
+  const [segment, setSegment] = React.useState(params.get("segment") || "oldtimer");
+  // Adviseur: alleen Nederlandse oldtimerpolissen. Teamleider: ook youngtimer, sportauto en buitenland.
+  const all = React.useMemo(() => ({ ...raw, data: raw.data?.filter((p: any) => p.is_reference || (
+    role === "teamleider" ? (p.segment || "oldtimer") === segment : (p.segment || "oldtimer") === "oldtimer" && (p.provider_market || "NL") === "NL")) }),
+    [raw.data, raw.isLoading, role, segment]); // eslint-disable-line
   const [view, setView] = React.useState<View>((params.get("view") as View) || "overzicht");
   const [selected, setSelected] = React.useState<number[]>([]);
   const [reference, setReference] = React.useState<number | null>(null);
@@ -35,7 +44,7 @@ export default function Conditions() {
     const withRef = vet && !base.includes(vet.id) ? [vet.id, ...base] : base;
     setSelected(withRef);
     setReference(vet?.id ?? null);
-  }, [all.data]); // eslint-disable-line
+  }, [all.data?.length, role, segment]); // eslint-disable-line
 
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
@@ -58,12 +67,21 @@ export default function Conditions() {
       ) : (
         <>
           <Card className={cn("mb-6 p-4", (view === "positionering" || view === "watals") && "hidden")}>
+            {role === "teamleider" && (
+              <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-line pb-3">
+                <span className="text-[12.5px] font-medium text-ink-muted">Segment</span>
+                <Segmented value={segment} onChange={(v) => { setSegment(v); setParams((p) => { p.set("segment", v); p.delete("products"); return p; }); }}
+                  options={Object.entries(SEG_LABEL).map(([value, label]) => ({ value, label }))} />
+                <span className="text-[12px] text-ink-muted">Youngtimer, sportauto en buitenlandse polissen zie je alleen als teamleider; Vetera blijft de referentie.</span>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <span className="mr-1 text-[12.5px] font-medium text-ink-muted">Producten</span>
               {all.data.map((p) => (
                 <button key={p.id} onClick={() => toggle(p.id)} className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] transition-colors", selected.includes(p.id) ? "border-accent/30 bg-accent-soft text-accent-ink" : "border-line text-ink-soft hover:border-line-strong")}>
                   {selected.includes(p.id) && <Check className="h-3 w-3" />}
                   {p.provider_name} · {p.name}
+                  {p.provider_market && p.provider_market !== "NL" && <span className="rounded bg-surface px-1 text-[10.5px] font-semibold text-ink-muted">{p.provider_market}</span>}
                   {p.canonical_product_id && <span className="text-ink-faint">(distributie)</span>}
                 </button>
               ))}

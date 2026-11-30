@@ -17,8 +17,8 @@ from ..services.seed import load_start_list
 
 router = APIRouter(prefix="/api/providers", tags=["aanbieders"])
 FIELDS = ["name", "website", "provider_type", "status", "description", "target_groups", "strengths",
-          "weaknesses", "notes", "verification_note"]
-ENUMS = {"provider_type": PROVIDER_TYPES, "status": PROVIDER_STATUSES}
+          "weaknesses", "notes", "verification_note", "market"]
+ENUMS = {"provider_type": PROVIDER_TYPES, "status": PROVIDER_STATUSES, "market": ["NL", "VK", "VS"]}
 
 
 def _summary(db: Session, p: Provider) -> dict:

@@ -38,8 +38,11 @@ def _src(f: Finding | None) -> dict | None:
             "verified": f.quote_verified, "reviewed": f.review_status in ("goedgekeurd", "gecorrigeerd")}
 
 
-def _main_product(db: Session, prov: Provider, vehicle: str | None) -> Product | None:
-    prods = [p for p in prov.products if p.canonical_product_id is None]
+SEGMENT_LABELS = {"oldtimer": "Oldtimer", "youngtimer": "Youngtimer", "sportauto": "Sportauto"}
+
+
+def _main_product(db: Session, prov: Provider, vehicle: str | None, segment: str = "oldtimer") -> Product | None:
+    prods = [p for p in prov.products if p.canonical_product_id is None and (p.segment or "oldtimer") == segment]
     if vehicle:
         for p in prods:
             if p.vehicle_category in (vehicle, "meerdere"):
@@ -76,20 +79,43 @@ def compare_pair(db: Session, ref: Product, other: Product, level: str | None) -
             "different": sorted(different, key=key), "same": same, "unknown": unknown, "total": len(feats)}
 
 
-def talkcard(db: Session, provider_id: int, level: str | None = None, vehicle: str | None = None) -> dict:
+def competitors(db: Session, segment: str = "oldtimer", foreign: bool = False) -> list[dict]:
+    """Concurrenten met een product in dit segment (adviseur: alleen Nederlandse oldtimerpolissen)."""
+    out = []
+    for p in db.scalars(select(Provider).where(Provider.status == "actief", Provider.is_reference.is_(False))
+                        .order_by(Provider.name)):
+        if not foreign and (p.market or "NL") != "NL":
+            continue
+        if any((x.segment or "oldtimer") == segment for x in p.products):
+            out.append({"id": p.id, "name": p.name, "market": p.market or "NL",
+                        "logo": f"/api/providers/{p.id}/logo" if p.logo_status == "goedgekeurd" else None})
+    return out
+
+
+def segment_counts(db: Session) -> dict:
+    rows = db.execute(select(Product.segment, func.count(func.distinct(Product.provider_id))).join(Provider)
+                      .where(Provider.status == "actief", Provider.is_reference.is_(False)).group_by(Product.segment)).all()
+    return {k or "oldtimer": v for k, v in rows}
+
+
+def talkcard(db: Session, provider_id: int, level: str | None = None, vehicle: str | None = None,
+             segment: str = "oldtimer") -> dict:
     """Gesprekskaart: in één oogopslag voor- en nadelen van Vetera tegenover deze concurrent."""
     prov = db.get(Provider, provider_id)
     if not prov or prov.is_reference:
         raise ValueError("Kies een concurrent.")
     level = level if level in COVERAGE_LEVELS else None
-    other = _main_product(db, prov, vehicle)
+    segment = segment if segment in SEGMENT_LABELS else "oldtimer"
+    other = _main_product(db, prov, vehicle, segment)
     ref = _vetera_product(db, other.vehicle_category if other and other.vehicle_category != "meerdere" else vehicle)
-    base = {"provider": {"id": prov.id, "name": prov.name, "website": prov.website, "description": prov.description,
+    base = {"segment": segment, "market": prov.market or "NL",
+            "provider": {"id": prov.id, "name": prov.name, "website": prov.website, "description": prov.description,
                          "logo": f"/api/providers/{prov.id}/logo" if prov.logo_status == "goedgekeurd" else None},
             "level": level, "coverage_levels": COVERAGE_LEVELS}
     if not other or not ref:
         return {**base, "ready": False,
-                "message": "Nog geen product van Vetera of van deze concurrent vastgelegd. Laad eerst het startpakket."}
+                "message": f"Geen {SEGMENT_LABELS[segment].lower()}product van deze aanbieder (of nog geen Vetera-product) "
+                           "vastgelegd. Laad eerst het startpakket."}
     cmap = coverage_map(db, [ref.id, other.id])
     pair = compare_pair(db, ref, other, level)
     oname = prov.name
@@ -110,7 +136,8 @@ def talkcard(db: Session, provider_id: int, level: str | None = None, vehicle: s
                                      f"vergeleken profiel(en)." + (f" Vergelijk wel de dekking: Vetera is ruimer bij "
                                      f"{', '.join(b['feature'].lower() for b in pro[:2])}." if pro else ""),
                            "feature": "Prijs"})
-    vehicles = sorted({p.vehicle_category for p in prov.products if p.vehicle_category in ("auto", "motor", "bromfiets")})
+    vehicles = sorted({p.vehicle_category for p in prov.products
+                       if p.vehicle_category in ("auto", "motor", "bromfiets") and (p.segment or "oldtimer") == segment})
     return {**base, "ready": True, "vetera_product": product_label(db, ref), "product": product_label(db, other),
             "vehicles": vehicles if len(vehicles) > 1 else [], "vehicle": other.vehicle_category,
             "vetera_level": level_info(db, ref.id, level, cmap), "level_info": level_info(db, other.id, level, cmap),
@@ -140,9 +167,12 @@ def add_mention(db: Session, provider_id: int, level: str | None, reason: str | 
         Mention.provider_id == provider_id, Mention.created_at >= datetime.now() - timedelta(days=30)))}
 
 
-def teamlead(db: Session, level: str | None = None, days: int = 90) -> dict:
-    """Marktbeeld voor de teamleider: waar verliezen/winnen we, wat verandert er, wat noemen klanten."""
+def teamlead(db: Session, level: str | None = None, days: int = 90, segment: str = "oldtimer",
+             foreign: bool = True) -> dict:
+    """Marktbeeld voor de teamleider: waar verliezen/winnen we, wat verandert er, wat noemen klanten.
+    Ook youngtimer- en sportautoproducten en buitenlandse polissen (alleen in deze weergave)."""
     level = level if level in COVERAGE_LEVELS else None
+    segment = segment if segment in SEGMENT_LABELS else "oldtimer"
     since = datetime.now() - timedelta(days=days)
     provs = db.scalars(select(Provider).where(Provider.status == "actief", Provider.is_reference.is_(False))
                        .order_by(Provider.name)).all()
@@ -150,9 +180,13 @@ def teamlead(db: Session, level: str | None = None, days: int = 90) -> dict:
     lose_who, win_who = {}, {}
     per_provider = []
     for prov in provs:
-        other = _main_product(db, prov, None)
+        if not foreign and (prov.market or "NL") != "NL":
+            continue
+        other = _main_product(db, prov, None, segment)
+        if not other:
+            continue
         ref = _vetera_product(db, other.vehicle_category if other and other.vehicle_category != "meerdere" else None) if other else None
-        row = {"id": prov.id, "name": prov.name,
+        row = {"id": prov.id, "name": prov.name, "market": prov.market or "NL", "product": other.name,
                "logo": f"/api/providers/{prov.id}/logo" if prov.logo_status == "goedgekeurd" else None,
                "better": 0, "worse": 0, "known": 0, "price_pct": None}
         if other and ref:
@@ -204,7 +238,8 @@ def teamlead(db: Session, level: str | None = None, days: int = 90) -> dict:
     if not premiums:
         actions.append({"type": "premie", "title": "Voeg premies toe",
                         "text": "Er zijn nog geen premies; via de Excel-import kun je ook op prijs vergelijken."})
-    return {"level": level, "days": days, "providers": per_provider, "losing": losing, "winning": winning,
+    return {"level": level, "days": days, "segment": segment, "segments": SEGMENT_LABELS,
+            "segment_counts": segment_counts(db), "providers": per_provider, "losing": losing, "winning": winning,
             "mentions_total": sum(mentions.values()),
             "reasons": [{"reason": REASONS.get(k or "overig", "Overig"), "count": v} for k, v in reasons.most_common()],
             "changes": changes, "quality": {"findings": total_f, "reviewed": reviewed, "premiums": premiums},

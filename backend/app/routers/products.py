@@ -11,7 +11,8 @@ from ..services.common import COVERAGE_LEVELS, VEHICLE_CATEGORIES, apply_updates
 
 router = APIRouter(prefix="/api", tags=["producten"])
 FIELDS = ["name", "vehicle_category", "description", "url", "status", "notes", "risk_carrier_id",
-          "canonical_product_id", "provider_id"]
+          "canonical_product_id", "provider_id", "segment"]
+SEGMENTS = ["oldtimer", "youngtimer", "sportauto"]
 
 
 def _check_canonical(db: Session, p: Product, canonical_id):
@@ -36,7 +37,9 @@ def list_products(provider_id: int | None = None, vehicle_category: str | None =
     for p in db.scalars(stmt):
         d = to_dict(p)
         d.update({k: v for k, v in product_label(db, p).items() if k not in d})
-        d["provider_status"] = db.get(Provider, p.provider_id).status
+        prov = db.get(Provider, p.provider_id)
+        d["provider_status"] = prov.status
+        d["provider_market"] = prov.market or "NL"
         out.append(d)
     out.sort(key=lambda r: (not r["is_reference"], r["provider_name"].lower(), r["name"].lower()))
     return out
@@ -51,7 +54,7 @@ def create_product(data: dict, db: Session = Depends(get_db)):
     db.add(p)
     db.flush()
     _check_canonical(db, p, data.get("canonical_product_id"))
-    apply_updates(db, p, data, FIELDS, "product", enums={"vehicle_category": VEHICLE_CATEGORIES})
+    apply_updates(db, p, data, FIELDS, "product", enums={"vehicle_category": VEHICLE_CATEGORIES, "segment": SEGMENTS})
     audit(db, "product", p.id, "aangemaakt", {"name": p.name})
     db.commit()
     return to_dict(p)
@@ -79,7 +82,7 @@ def update_product(product_id: int, data: dict, db: Session = Depends(get_db)):
     p = get_or_404(db, Product, product_id, "Product")
     if "canonical_product_id" in data:
         _check_canonical(db, p, data["canonical_product_id"])
-    apply_updates(db, p, data, FIELDS, "product", enums={"vehicle_category": VEHICLE_CATEGORIES})
+    apply_updates(db, p, data, FIELDS, "product", enums={"vehicle_category": VEHICLE_CATEGORIES, "segment": SEGMENTS})
     db.commit()
     return to_dict(p)
 
