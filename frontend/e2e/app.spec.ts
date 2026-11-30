@@ -2,15 +2,31 @@ import { test, expect } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
 
-test("dashboard toont lege installatie met onboarding en zonder AI-sleutel", async ({ page }) => {
+test("startpagina: lege installatie, rolkeuze en kort menu", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Vetera Intelligence" })).toBeVisible();
-  await expect(page.getByPlaceholder("Wat wil je onderzoeken?")).toBeVisible();
-  await expect(page.getByText("Aan de slag")).toBeVisible();
-  await expect(page.getByText("AI is niet gekoppeld")).toBeVisible();
-  for (const nav of ["Concurrenten", "Voorwaardenvergelijker", "Premielab", "Marktmonitor", "Verbeterradar", "Rapportages", "Bronnen & documenten", "Instellingen"]) {
+  await expect(page.getByRole("heading", { name: "Nog geen concurrenten" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Adviseur" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Teamleider" }).click();
+  await expect(page.getByRole("tab", { name: "Teamleider" })).toHaveAttribute("aria-selected", "true");
+  for (const nav of ["Overzicht", "Vergelijken", "Concurrenten", "Premies"]) {
     await expect(page.getByRole("link", { name: nav })).toBeVisible();
   }
+  await page.getByRole("button", { name: "Meer" }).click();
+  for (const nav of ["Marktmonitor", "Verbeterradar", "Rapportages", "Bronnen & documenten", "Startpakket", "Instellingen"]) {
+    await expect(page.getByRole("link", { name: nav })).toBeVisible();
+  }
+  await page.getByRole("tab", { name: "Adviseur" }).click();
+  await page.goto("/dashboard");
+  await expect(page.getByText("AI is niet gekoppeld")).toBeVisible();
+});
+
+test("startpakket toont stappen en vraagt bevestiging voor wissen", async ({ page }) => {
+  await page.goto("/start");
+  await expect(page.getByText("Concurrenten klaarzetten")).toBeVisible();
+  await page.getByRole("button", { name: "Opnieuw beginnen" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Wissen en ophalen" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Annuleren" }).click();
 });
 
 test("concurrent en product toevoegen via de interface", async ({ page }) => {

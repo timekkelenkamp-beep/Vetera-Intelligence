@@ -1,22 +1,24 @@
+@import "@fontsource-variable/plus-jakarta-sans";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Vetera-accent: subtiel en rustig. Pas aan naar de officiële huisstijlkleur indien gewenst. */
+/* Vetera-groen als accent; elk onderdeel heeft daarnaast een eigen kleur (zie lib/modules.ts). */
 :root {
-  --accent: #1f4e46;
-  --accent-soft: rgba(31, 78, 70, 0.10);
-  --accent-ink: #163a34;
+  --accent: #00866f;
+  --accent-soft: rgba(0, 134, 111, 0.12);
+  --accent-ink: #006a58;
+  --app-bg: #f3f2f9;
   color-scheme: light;
 }
 
 @layer base {
   html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
-  body { @apply bg-white text-ink font-sans text-[14px] leading-[1.5]; font-feature-settings: "cv11", "ss01"; }
+  body { @apply text-ink font-sans text-[14px] leading-[1.5]; background: var(--app-bg); }
   ::selection { background: var(--accent-soft); }
   :focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent); border-radius: 8px; }
   * { scrollbar-width: thin; scrollbar-color: rgba(0,0,0,0.18) transparent; }
-  h1, h2, h3 { letter-spacing: -0.02em; }
+  h1, h2, h3 { letter-spacing: -0.015em; }
 }
 
 @layer components {

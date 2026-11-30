@@ -56,7 +56,7 @@ export function CardHeader({ title, subtitle, actions, className }: { title: Rea
   return (
     <div className={cn("flex items-start justify-between gap-4 px-5 pt-4 pb-3", className)}>
       <div className="min-w-0">
-        <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
+        <h3 className="text-[15px] font-bold text-ink">{title}</h3>
         {subtitle && <p className="text-[12.5px] text-ink-muted mt-0.5">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
@@ -211,7 +211,7 @@ export function PageHeader({ title, subtitle, actions, eyebrow, module }: { titl
           </div>
         )}
         {eyebrow && <div className="mb-1.5 text-[12.5px] font-medium text-ink-muted">{eyebrow}</div>}
-        <h1 className="text-[28px] font-semibold tracking-tightest text-ink leading-tight">{title}</h1>
+        <h1 className="text-[30px] font-extrabold tracking-tightest text-ink leading-tight">{title}</h1>
         {subtitle && <p className="mt-1.5 text-[14px] text-ink-muted max-w-3xl">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -228,7 +228,7 @@ export function Stat({ label, value, hint, icon, onClick, color }: { label: stri
           <span className="flex h-7 w-7 items-center justify-center rounded-[8px] text-white [&_svg]:h-3.5 [&_svg]:w-3.5" style={tileStyle(color)}>{icon}</span>
         ) : <span className="text-ink-faint [&_svg]:h-4 [&_svg]:w-4">{icon}</span>)}
       </div>
-      <div className="mt-2 text-[30px] font-semibold tracking-tightest tabular text-ink leading-none">{value}</div>
+      <div className="mt-2 text-[30px] font-extrabold tracking-tightest tabular text-ink leading-none">{value}</div>
       {hint && <div className="mt-2 text-[12px] text-ink-muted">{hint}</div>}
     </Card>
   );

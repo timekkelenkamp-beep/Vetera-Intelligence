@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from .config import PROJECT_DIR, get_settings
 from . import auth
-from .routers import ai, compare, documents, insights, premiums, products, providers, radar, reports, sources, system
+from .routers import ai, compare, documents, insights, premiums, products, providers, radar, reports, sources, startpack, system
 from .services.migrate import upgrade_database
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -59,6 +59,9 @@ async def lifespan(_app: FastAPI):
     if s.cloud and not auth.configured():
         log.error("Online modus zonder VETERA_APP_PASSWORD/VETERA_SESSION_SECRET: alle toegang wordt geweigerd.")
     task = asyncio.create_task(_monitor_loop()) if s.auto_monitor else None
+    if s.auto_startpack if s.auto_startpack is not None else s.cloud:
+        from .services.startpack import maybe_auto_start
+        maybe_auto_start()
     log.info("Vetera Intelligence %s gestart (%s); data in %s", __version__, "online" if s.cloud else "lokaal", s.data_dir)
     yield
     if task:
@@ -106,7 +109,7 @@ async def unhandled(request: Request, exc: Exception):
 
 
 app.include_router(auth.router)
-for r in (providers, products, documents, compare, premiums, sources, ai, radar, reports, system, insights):
+for r in (providers, products, documents, compare, premiums, sources, ai, radar, reports, system, insights, startpack):
     app.include_router(r.router)
 
 

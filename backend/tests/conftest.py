@@ -9,6 +9,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("VETERA_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("VETERA_ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("VETERA_AUTO_STARTPACK", "false")  # tests halen nooit echte websites op
     from app import config, db
     config.get_settings.cache_clear()
     db.reset_engine()

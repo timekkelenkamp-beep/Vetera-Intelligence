@@ -555,3 +555,14 @@ class ProductCoverage(TimestampMixin, Base):
     quote: Mapped[str | None] = mapped_column(Text)
     origin: Mapped[str] = mapped_column(String(20), default="handmatig")  # handmatig|ai
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Mention(Base):
+    """Een adviseur legt vast dat een klant in een gesprek een concurrent noemde (geen persoonsgegevens)."""
+    __tablename__ = "mentions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), index=True)
+    level: Mapped[str | None] = mapped_column(String(30))
+    reason: Mapped[str | None] = mapped_column(String(40))  # prijs|dekking|service|overig
+    outcome: Mapped[str | None] = mapped_column(String(20))  # behouden|verloren|onbekend
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)

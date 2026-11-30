@@ -87,7 +87,7 @@ export function AiPreviewDialog({ preview, onClose, onConfirm, busy }: { preview
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 mb-4">
         <Mini label="Bestemming" value="Anthropic API" />
         <Mini label="Model" value={preview.model} />
-        <Mini label="Geraamde tokens" value={num(preview.estimated_input_tokens)} />
+        <Mini label={preview.estimated_input_tokens == null ? "Documenten" : "Geraamde tokens"} value={preview.estimated_input_tokens == null ? num(preview.sent?.items?.documenten ?? 0) : num(preview.estimated_input_tokens)} />
         <Mini label="Geraamde kosten" value={`≈ ${eur(preview.estimated_cost_eur)}`} />
       </div>
       <div className="rounded-xl border border-line p-4 text-[13px]">
@@ -97,7 +97,7 @@ export function AiPreviewDialog({ preview, onClose, onConfirm, busy }: { preview
             <li key={k}>• {String(v)} {ITEM_LABEL[k] || k}</li>
           ))}
           {preview.sent?.document && <li>• Document: {preview.sent.document}</li>}
-          <li>• {num(preview.characters)} tekens tekst in totaal</li>
+          {preview.characters != null && <li>• {num(preview.characters)} tekens tekst in totaal</li>}
           {preview.web_search && <li className="flex items-center gap-1.5"><Globe className="h-3.5 w-3.5" /> Het model mag het openbare web doorzoeken</li>}
         </ul>
         {preview.sent?.excluded_nonpublic > 0 && (
@@ -107,10 +107,11 @@ export function AiPreviewDialog({ preview, onClose, onConfirm, busy }: { preview
         )}
         {preview.sent?.nonpublic_included && <p className="mt-3 text-[12.5px] text-negative">Let op: niet-publieke gegevens worden meegestuurd (expliciete toestemming).</p>}
       </div>
-      <details className="mt-3 group">
+      {preview.note && <Notice tone="info" className="mt-3">{preview.note}</Notice>}
+      {preview.text_excerpt && <details className="mt-3 group">
         <summary className="cursor-pointer text-[12.5px] text-accent">Toon voorbeeld van de verzonden tekst</summary>
         <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-xl bg-surface p-3 text-[11.5px] leading-relaxed text-ink-soft">{preview.text_excerpt}…</pre>
-      </details>
+      </details>}
       <p className="mt-4 text-[12px] text-ink-muted leading-relaxed">
         De applicatie en database draaien lokaal, maar deze AI-aanvraag gaat via internet naar {preview.destination?.split(" — ")[0]}.
         Maandverbruik tot nu toe: {eur(st.month_spend_eur)} van {eur(st.monthly_budget_eur)}.

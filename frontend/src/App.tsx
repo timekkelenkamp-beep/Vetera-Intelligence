@@ -2,6 +2,9 @@ import * as React from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Sidebar } from "./components/Sidebar";
+import { Topbar } from "./components/Topbar";
+import Home from "./pages/Home";
+import StartPack from "./pages/StartPack";
 import Dashboard from "./pages/Dashboard";
 import Competitors from "./pages/Competitors";
 import CompetitorDetail from "./pages/CompetitorDetail";
@@ -56,10 +59,11 @@ export default function App() {
     );
   }
   return (
-    <div className="min-h-screen bg-white">
-      <Sidebar onSearch={() => setPalette(true)} cloud={!!auth.data?.cloud} />
+    <div className="min-h-screen">
+      <Sidebar cloud={!!auth.data?.cloud} />
       <CommandPalette open={palette} onOpenChange={setPalette} />
-      <main className="ml-[248px] min-h-screen">
+      <main className="ml-[244px] min-h-screen">
+        <Topbar onSearch={() => setPalette(true)} />
         <AnimatePresence mode="wait">
           <motion.div
             key={loc.pathname.split("/").slice(0, 2).join("/")}
@@ -67,10 +71,12 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="mx-auto max-w-[1360px] px-10 pt-10 pb-20"
+            className="mx-auto max-w-[1360px] px-10 pt-8 pb-20"
           >
             <Routes location={loc}>
-              <Route path="/" element={<Dashboard />} />
+              <Route path="/" element={<Home />} />
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/start" element={<StartPack />} />
               <Route path="/onderzoek" element={<Research />} />
               <Route path="/concurrenten" element={<Competitors />} />
               <Route path="/concurrenten/:id" element={<CompetitorDetail />} />

@@ -1,0 +1,211 @@
+"""Rolgerichte overzichten: gesprekskaart voor de adviseur en marktbeeld voor de teamleider.
+
+Alles komt uit vastgelegde bevindingen (met bron); onbekend wordt nooit als voor- of nadeel gebracht.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..models import (Document, DocumentDiff, Feature, Finding, Mention, PremiumObservation, Product, Provider)
+from .analysis import coverage_map, current_findings, explain_difference, level_info, product_label
+from .common import COVERAGE_LEVELS, FINDING_STATUSES, KNOWN_STATUSES
+from .insights import _short_value, _vetera_product, price_vs_vetera
+
+REASONS = {"prijs": "Prijs", "dekking": "Dekking", "voorwaarden": "Voorwaarden (km, leeftijd, gebruik)",
+           "service": "Service / bekendheid", "overig": "Overig"}
+
+
+SHORT = {"gedekt": "gedekt", "voorwaardelijk": "onder voorwaarden", "uitgesloten": "niet gedekt",
+         "aanvullende_clausule": "met aanvullende dekking"}
+
+
+def _val(f: Finding | None, feat: Feature) -> str:
+    if not f:
+        return "onbekend"
+    if f.status not in KNOWN_STATUSES:
+        return FINDING_STATUSES.get(f.status, "onbekend").lower()
+    return _short_value(f, feat) or SHORT.get(f.status) or FINDING_STATUSES.get(f.status, f.status).lower()
+
+
+def _src(f: Finding | None) -> dict | None:
+    if not f or not f.document_version_id:
+        return None
+    return {"version_id": f.document_version_id, "page": f.page_number, "quote": f.quote,
+            "verified": f.quote_verified, "reviewed": f.review_status in ("goedgekeurd", "gecorrigeerd")}
+
+
+def _main_product(db: Session, prov: Provider, vehicle: str | None) -> Product | None:
+    prods = [p for p in prov.products if p.canonical_product_id is None]
+    if vehicle:
+        for p in prods:
+            if p.vehicle_category in (vehicle, "meerdere"):
+                return p
+    return next((p for p in prods if p.vehicle_category in ("auto", "meerdere")), prods[0] if prods else None)
+
+
+def compare_pair(db: Session, ref: Product, other: Product, level: str | None) -> dict:
+    """Alle aantoonbare verschillen tussen Vetera en één concurrent op één dekkingsniveau."""
+    feats = db.scalars(select(Feature).where(Feature.active.is_(True)).order_by(Feature.sort_order)).all()
+    fmap = current_findings(db, [ref.id, other.id], level)
+    oname = db.get(Provider, other.provider_id).name
+    better, worse, different, same = [], [], [], 0
+    unknown = 0
+    for f in feats:
+        r, o = fmap.get((ref.id, f.id)), fmap.get((other.id, f.id))
+        if not (r and r.status in KNOWN_STATUSES and o and o.status in KNOWN_STATUSES):
+            unknown += 1
+            continue
+        d = explain_difference(f, r, o, "Vetera", oname)
+        item = {"feature": f.label, "key": f.key, "core": f.is_core, "category": f.category,
+                "vetera": _val(r, f), "other": _val(o, f), "text": d["text"] if d else None,
+                "vetera_source": _src(r), "other_source": _src(o)}
+        if not d:
+            same += 1
+        elif d["kind"] == "referentie_ruimer":
+            better.append(item)
+        elif d["kind"] == "concurrent_ruimer":
+            worse.append(item)
+        else:
+            different.append(item)
+    key = lambda x: (not x["core"],)  # noqa: E731
+    return {"vetera_better": sorted(better, key=key), "competitor_better": sorted(worse, key=key),
+            "different": sorted(different, key=key), "same": same, "unknown": unknown, "total": len(feats)}
+
+
+def talkcard(db: Session, provider_id: int, level: str | None = None, vehicle: str | None = None) -> dict:
+    """Gesprekskaart: in één oogopslag voor- en nadelen van Vetera tegenover deze concurrent."""
+    prov = db.get(Provider, provider_id)
+    if not prov or prov.is_reference:
+        raise ValueError("Kies een concurrent.")
+    level = level if level in COVERAGE_LEVELS else None
+    other = _main_product(db, prov, vehicle)
+    ref = _vetera_product(db, other.vehicle_category if other and other.vehicle_category != "meerdere" else vehicle)
+    base = {"provider": {"id": prov.id, "name": prov.name, "website": prov.website, "description": prov.description,
+                         "logo": f"/api/providers/{prov.id}/logo" if prov.logo_status == "goedgekeurd" else None},
+            "level": level, "coverage_levels": COVERAGE_LEVELS}
+    if not other or not ref:
+        return {**base, "ready": False,
+                "message": "Nog geen product van Vetera of van deze concurrent vastgelegd. Laad eerst het startpakket."}
+    cmap = coverage_map(db, [ref.id, other.id])
+    pair = compare_pair(db, ref, other, level)
+    oname = prov.name
+    answers = []
+    pro = pair["vetera_better"]
+    for w in pair["competitor_better"][:4]:
+        counter = next((b for b in pro if b["key"] != w["key"]), None)
+        answers.append({
+            "claim": f"“Bij {oname} is {w['feature'].lower()} beter geregeld.”",
+            "answer": f"Dat klopt: bij {oname} {w['other']}, bij Vetera {w['vetera']}."
+                      + (f" Daar staat tegenover dat Vetera ruimer is bij {counter['feature'].lower()} "
+                         f"({counter['vetera']} tegenover {counter['other']})." if counter else ""),
+            "feature": w["feature"]})
+    price = price_vs_vetera(db, other.id)
+    if price["avg_diff_pct"] is not None and price["avg_diff_pct"] < -1:
+        answers.insert(0, {"claim": f"“{oname} is goedkoper.”",
+                           "answer": f"Gemiddeld {abs(price['avg_diff_pct']):.0f}% goedkoper over {price['profiles']} "
+                                     f"vergeleken profiel(en)." + (f" Vergelijk wel de dekking: Vetera is ruimer bij "
+                                     f"{', '.join(b['feature'].lower() for b in pro[:2])}." if pro else ""),
+                           "feature": "Prijs"})
+    vehicles = sorted({p.vehicle_category for p in prov.products if p.vehicle_category in ("auto", "motor", "bromfiets")})
+    return {**base, "ready": True, "vetera_product": product_label(db, ref), "product": product_label(db, other),
+            "vehicles": vehicles if len(vehicles) > 1 else [], "vehicle": other.vehicle_category,
+            "vetera_level": level_info(db, ref.id, level, cmap), "level_info": level_info(db, other.id, level, cmap),
+            **pair, "price": price, "answers": answers[:5],
+            "last_change": _last_change(db, prov.id),
+            "note": "Alleen aantoonbare verschillen uit de voorwaarden. ‘Onbekend’ betekent nog niet vastgesteld."}
+
+
+def _last_change(db: Session, provider_id: int) -> dict | None:
+    df = db.scalars(select(DocumentDiff).join(Document, DocumentDiff.document_id == Document.id)
+                    .where(Document.provider_id == provider_id).order_by(DocumentDiff.created_at.desc())).first()
+    if not df:
+        return None
+    return {"date": df.created_at.isoformat(), "changes": (df.summary or {}).get("aantal_wijzigingen"),
+            "document_id": df.document_id}
+
+
+def add_mention(db: Session, provider_id: int, level: str | None, reason: str | None, outcome: str | None) -> dict:
+    if not db.get(Provider, provider_id):
+        raise ValueError("Aanbieder niet gevonden.")
+    m = Mention(provider_id=provider_id, level=level if level in COVERAGE_LEVELS else None,
+                reason=reason if reason in REASONS else None,
+                outcome=outcome if outcome in ("behouden", "verloren", "onbekend") else None)
+    db.add(m)
+    db.commit()
+    return {"id": m.id, "count_30d": db.scalar(select(func.count(Mention.id)).where(
+        Mention.provider_id == provider_id, Mention.created_at >= datetime.now() - timedelta(days=30)))}
+
+
+def teamlead(db: Session, level: str | None = None, days: int = 90) -> dict:
+    """Marktbeeld voor de teamleider: waar verliezen/winnen we, wat verandert er, wat noemen klanten."""
+    level = level if level in COVERAGE_LEVELS else None
+    since = datetime.now() - timedelta(days=days)
+    provs = db.scalars(select(Provider).where(Provider.status == "actief", Provider.is_reference.is_(False))
+                       .order_by(Provider.name)).all()
+    lose, win = Counter(), Counter()
+    lose_who, win_who = {}, {}
+    per_provider = []
+    for prov in provs:
+        other = _main_product(db, prov, None)
+        ref = _vetera_product(db, other.vehicle_category if other and other.vehicle_category != "meerdere" else None) if other else None
+        row = {"id": prov.id, "name": prov.name,
+               "logo": f"/api/providers/{prov.id}/logo" if prov.logo_status == "goedgekeurd" else None,
+               "better": 0, "worse": 0, "known": 0, "price_pct": None}
+        if other and ref:
+            pair = compare_pair(db, ref, other, level)
+            row.update(better=len(pair["vetera_better"]), worse=len(pair["competitor_better"]),
+                       known=pair["total"] - pair["unknown"], total=pair["total"])
+            for x in pair["competitor_better"]:
+                lose[x["feature"]] += 1
+                lose_who.setdefault(x["feature"], []).append(prov.name)
+            for x in pair["vetera_better"]:
+                win[x["feature"]] += 1
+                win_who.setdefault(x["feature"], []).append(prov.name)
+            row["price_pct"] = price_vs_vetera(db, other.id)["avg_diff_pct"]
+        per_provider.append(row)
+    mentions = Counter(dict(db.execute(select(Mention.provider_id, func.count(Mention.id))
+                                       .where(Mention.created_at >= since).group_by(Mention.provider_id)).all()))
+    reasons = Counter(dict(db.execute(select(Mention.reason, func.count(Mention.id))
+                                      .where(Mention.created_at >= since).group_by(Mention.reason)).all()))
+    names = {p.id: p.name for p in db.scalars(select(Provider))}
+    changes = []
+    for df in db.scalars(select(DocumentDiff).where(DocumentDiff.created_at >= since)
+                         .order_by(DocumentDiff.created_at.desc()).limit(10)):
+        d = db.get(Document, df.document_id)
+        changes.append({"date": df.created_at.isoformat(), "provider": names.get(d.provider_id) if d else None,
+                        "document": d.title if d else None, "document_id": df.document_id,
+                        "changes": (df.summary or {}).get("aantal_wijzigingen")})
+    total_f = db.scalar(select(func.count(Finding.id)).where(Finding.is_current.is_(True))) or 0
+    reviewed = db.scalar(select(func.count(Finding.id)).where(Finding.is_current.is_(True),
+                                                              Finding.review_status.in_(["goedgekeurd", "gecorrigeerd"]))) or 0
+    premiums = db.scalar(select(func.count(PremiumObservation.id))) or 0
+    for r in per_provider:
+        r["mentions"] = mentions.get(r["id"], 0)
+    losing = [{"feature": f, "count": n, "providers": lose_who[f]} for f, n in lose.most_common(6)]
+    winning = [{"feature": f, "count": n, "providers": win_who[f]} for f, n in win.most_common(6)]
+    actions = []
+    if losing and losing[0]["count"] >= 2:
+        actions.append({"type": "product", "title": f"Bekijk ‘{losing[0]['feature']}’",
+                        "text": f"Bij {losing[0]['count']} concurrenten ruimer dan bij Vetera: {', '.join(losing[0]['providers'][:4])}."})
+    top_m = max(per_provider, key=lambda r: r["mentions"], default=None)
+    if top_m and top_m["mentions"]:
+        actions.append({"type": "training", "title": f"Bereid adviseurs voor op {top_m['name']}",
+                        "text": f"{top_m['mentions']}× genoemd door klanten in de laatste {days} dagen. Deel de gesprekskaart."})
+    if winning:
+        actions.append({"type": "verkoop", "title": f"Benadruk ‘{winning[0]['feature']}’",
+                        "text": f"Vetera is hier ruimer dan {winning[0]['count']} concurrent(en). Goed verkoopargument."})
+    if total_f and reviewed / total_f < 0.5:
+        actions.append({"type": "kwaliteit", "title": "Laat AI-bevindingen controleren",
+                        "text": f"{total_f - reviewed} van {total_f} bevindingen zijn nog niet door een mens gecontroleerd."})
+    if not premiums:
+        actions.append({"type": "premie", "title": "Voeg premies toe",
+                        "text": "Er zijn nog geen premies; via de Excel-import kun je ook op prijs vergelijken."})
+    return {"level": level, "days": days, "providers": per_provider, "losing": losing, "winning": winning,
+            "mentions_total": sum(mentions.values()),
+            "reasons": [{"reason": REASONS.get(k or "overig", "Overig"), "count": v} for k, v in reasons.most_common()],
+            "changes": changes, "quality": {"findings": total_f, "reviewed": reviewed, "premiums": premiums},
+            "actions": actions[:4]}

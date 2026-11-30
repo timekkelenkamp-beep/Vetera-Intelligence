@@ -134,3 +134,21 @@ De knop *Automatisch* weigert en logt dit zolang er geen toegestane, gebouwde co
 9. De PDF-viewer gebruikt de ingebouwde viewer van de browser (Edge/Chrome); de gemarkeerde passage staat in het
    tekstpaneel ernaast.
 10. De applicatie is ontworpen voor één gebruiker op één computer; er is geen gebruikersbeheer.
+
+
+## Rollen: adviseur en teamleider
+Bovenaan kies je **Adviseur** of **Teamleider**; de keuze wordt per browser onthouden.
+
+- **Adviseur – gesprekshulp**: kies de concurrent die de klant noemt (en eventueel de dekking). Je ziet in één
+  oogopslag waar Vetera beter is, waar de concurrent beter is en wat anders geregeld is, met de bron per punt, plus
+  kant-en-klare antwoorden op “bij X is het beter/goedkoper”. Met één klik leg je vast dat een klant een concurrent
+  noemde (en waarom); er worden geen klantgegevens opgeslagen.
+- **Teamleider – marktbeeld**: waar verliezen en winnen we, voor- en nadelen per concurrent, prijspositie, hoe vaak
+  concurrenten in gesprekken genoemd worden, gewijzigde voorwaarden, hoeveel bevindingen door een mens zijn
+  gecontroleerd en aanbevolen acties.
+
+## Startpakket
+Onder Meer → Startpakket: Vetera en de vaste concurrenten (ASR, KNAC, Howden, Univé, Veenstra & de Jong, Kuiper,
+TVM, GIO) worden klaargezet en hun actuele voorwaarden, verzekeringskaarten en productpagina's worden van de eigen
+websites opgehaald. Hagerty en Footman James staan erin maar worden niet vergeleken: zij bieden alleen Britse polissen.
+Stap 3 laat AI de korte documenten lezen (eerst een kostenraming). ‘Opnieuw beginnen’ wist alles na een back-up.

@@ -24,6 +24,12 @@ de backend op http://127.0.0.1:3000.
 - Wijzigingen loggen met `services.common.audit` / `apply_updates`.
 
 ## Structuur
+- `app/services/crawl.py`: websiteverkenning zonder AI (sitemap, productpagina's, voorwaardenpagina's,
+  verzekeringskaarten.nl, indeling per voertuig/dekking). `startpack.py`: vaste concurrentenlijst, opnieuw beginnen
+  (altijd eerst back-up), alles ophalen, AI-vergelijking met kostenraming. Online draait het startpakket eenmalig
+  automatisch na een update (`STARTPACK_VERSION`, uit te zetten met `VETERA_AUTO_STARTPACK=false`).
+- `app/services/roles.py`: gesprekskaart (adviseur), vermeldingen en marktbeeld (teamleider). Rolkeuze in de
+  frontend via `lib/role.ts` (localStorage), startpagina `pages/Home.tsx`.
 - `app/services/`: documents (PDF, clausules, citaatverificatie, diff), premiums (vergelijkbaarheid), excel_import,
   analysis (matrix, scores, lokale verkoopargumenten/radar), ai_client + ai_tasks (Claude, structured outputs,
   bronvalidatie), monitor, logos, quality, reports.

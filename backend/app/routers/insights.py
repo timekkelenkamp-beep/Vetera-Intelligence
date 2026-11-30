@@ -70,3 +70,29 @@ def quicksearch(q: str, db: Session = Depends(get_db)):
 def overview(product_ids: str, reference: int | None = None, level: str | None = None, db: Session = Depends(get_db)):
     ids = [int(x) for x in product_ids.split(",") if x.strip().isdigit()]
     return insights.overview(db, ids, reference, level)
+
+
+# ---------------------------------------------------------------- rollen
+@router.get("/talkcard/{provider_id}")
+def talkcard_(provider_id: int, level: str | None = None, vehicle: str | None = None, db: Session = Depends(get_db)):
+    from ..services import roles
+    try:
+        return roles.talkcard(db, provider_id, level, vehicle)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/mentions")
+def mention_(data: dict, db: Session = Depends(get_db)):
+    from ..services import roles
+    try:
+        return roles.add_mention(db, int(data.get("provider_id") or 0), data.get("level"), data.get("reason"),
+                                 data.get("outcome"))
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.get("/teamlead")
+def teamlead_(level: str | None = None, days: int = 90, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.teamlead(db, level, max(7, min(days, 365)))

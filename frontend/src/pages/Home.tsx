@@ -1,0 +1,400 @@
+import * as React from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ThumbsUp, ThumbsDown, ArrowLeftRight, MessageCircleQuestion, Megaphone, ArrowRight, Rocket, FileText,
+  TrendingDown, TrendingUp, ShieldCheck, Sparkles, CheckCircle2, Search, ExternalLink } from "lucide-react";
+import { api } from "@/lib/api";
+import { cn, relative } from "@/lib/utils";
+import { COVERAGE_LEVELS } from "@/lib/labels";
+import { useRole } from "@/lib/role";
+import { ProviderLogo, SourceRef } from "@/components/common";
+import { Button, Card, EmptyState, Loading, Notice } from "@/components/ui/primitives";
+
+const LEVEL_SHORT: Record<string, string> = { "": "Alle dekkingen", ...Object.fromEntries(COVERAGE_LEVELS.map((l) => [l.key, l.short])) };
+
+function LevelPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="inline-flex flex-wrap gap-1 rounded-[14px] bg-white p-1 shadow-soft ring-1 ring-line">
+      {Object.entries(LEVEL_SHORT).map(([k, label]) => (
+        <button key={k} onClick={() => onChange(k)}
+          className={cn("h-8 rounded-[10px] px-3 text-[13px] font-semibold transition-colors", value === k ? "bg-ink text-white" : "text-ink-muted hover:bg-surface hover:text-ink")}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function Home() {
+  const [role] = useRole();
+  return role === "teamleider" ? <TeamleadHome /> : <AdvisorHome />;
+}
+
+/* ================================================================== Adviseur */
+function AdvisorHome() {
+  const [params, setParams] = useSearchParams();
+  const pid = Number(params.get("c")) || null;
+  const level = params.get("level") || "";
+  const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k); setParams(p, { replace: true }); };
+  const [q, setQ] = React.useState("");
+  const provs = useQuery({ queryKey: ["providers"], queryFn: () => api.get<any[]>("/providers") });
+  const list = (provs.data || []).filter((p) => !p.is_reference && p.status === "actief");
+  const shown = list.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
+
+  if (provs.isLoading) return <Loading />;
+  if (!list.length) return <StartHint />;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="text-[13px] font-semibold text-[#00866f]">Gesprekshulp</div>
+          <h1 className="text-[32px] font-extrabold tracking-tightest text-ink">Welke concurrent noemt de klant?</h1>
+          <p className="mt-1 text-[14px] text-ink-muted">Eén klik en je ziet waar Vetera beter en slechter is, met de bron erbij.</p>
+        </div>
+        <LevelPicker value={level} onChange={(v) => set("level", v || null)} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Typ een naam…" aria-label="Zoek concurrent"
+            className="h-11 w-[200px] rounded-[14px] border-0 bg-white pl-9 pr-3 text-[14px] shadow-soft ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]" />
+        </div>
+        {shown.map((p) => (
+          <button key={p.id} onClick={() => set("c", String(p.id))}
+            className={cn("flex h-11 items-center gap-2.5 rounded-[14px] bg-white pl-1.5 pr-4 text-[14px] font-semibold shadow-soft ring-1 transition-all hover:-translate-y-[1px] hover:shadow-lift",
+              pid === p.id ? "ring-2 ring-[#00866f] text-ink" : "ring-line text-ink-soft")}>
+            <ProviderLogo name={p.name} logoUrl={p.logo_url} size={32} id={p.id} />
+            {p.name}
+          </button>
+        ))}
+      </div>
+      {pid ? <TalkCard pid={pid} level={level} vehicle={params.get("v") || ""} onVehicle={(v) => set("v", v)} /> : (
+        <Card className="p-10 text-center">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e3f7f1] text-[#00866f]"><MessageCircleQuestion className="h-6 w-6" /></div>
+          <div className="text-[16px] font-bold">Kies hierboven een concurrent</div>
+          <p className="mt-1 text-[13.5px] text-ink-muted">Tip: met Ctrl+K kun je overal snel zoeken.</p>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function Point({ item, tone, other }: { item: any; tone: "good" | "bad" | "diff"; other: string }) {
+  const [open, setOpen] = React.useState(false);
+  const color = tone === "good" ? "#00866f" : tone === "bad" ? "#d9443c" : "#2a78d6";
+  return (
+    <li className="rounded-[14px] bg-white ring-1 ring-line">
+      <button onClick={() => setOpen((v) => !v)} className="w-full px-4 py-3 text-left">
+        <div className="flex items-center gap-2 text-[14.5px] font-bold text-ink">
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
+          {item.feature}
+        </div>
+        <div className="mt-1.5 grid grid-cols-2 gap-2 text-[13px]">
+          <div><div className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Vetera</div><div className={cn("font-semibold", tone === "good" && "text-[#00775f]")}>{item.vetera}</div></div>
+          <div><div className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">{other}</div><div className={cn("font-semibold", tone === "bad" && "text-[#c0332b]")}>{item.other}</div></div>
+        </div>
+      </button>
+      {open && (
+        <div className="space-y-2 border-t border-line px-4 py-3 text-[12.5px]">
+          {[["Vetera", item.vetera_source], [other, item.other_source]].map(([n, s]: any) => s && (
+            <div key={n}>
+              <div className="flex items-center gap-2 font-semibold">{n} <SourceRef versionId={s.version_id} page={s.page} quote={s.quote} />{!s.reviewed && <span className="text-[11px] font-normal text-ink-faint">nog niet gecontroleerd</span>}</div>
+              {s.quote && <p className="mt-0.5 italic text-ink-muted">“{s.quote}”</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Column({ title, icon, items, tone, other, empty, accent }: { title: string; icon: React.ReactNode; items: any[]; tone: "good" | "bad" | "diff"; other: string; empty: string; accent: string }) {
+  return (
+    <div className="rounded-[22px] p-4" style={{ background: `color-mix(in srgb, ${accent} 9%, white)` }}>
+      <div className="mb-3 flex items-center gap-2.5 px-1">
+        <span className="flex h-8 w-8 items-center justify-center rounded-[10px] text-white" style={{ background: accent }}>{icon}</span>
+        <span className="text-[15px] font-extrabold text-ink">{title}</span>
+        <span className="ml-auto rounded-full bg-white px-2 text-[12px] font-bold tabular text-ink-soft">{items.length}</span>
+      </div>
+      {items.length ? <ul className="space-y-2">{items.slice(0, 6).map((x) => <Point key={x.key} item={x} tone={tone} other={other} />)}</ul>
+        : <p className="px-1 py-3 text-[13px] text-ink-muted">{empty}</p>}
+      {items.length > 6 && <p className="mt-2 px-1 text-[12px] text-ink-muted">+{items.length - 6} meer onder ‘Vergelijken’</p>}
+    </div>
+  );
+}
+
+function TalkCard({ pid, level, vehicle, onVehicle }: { pid: number; level: string; vehicle: string; onVehicle: (v: string) => void }) {
+  const nav = useNavigate();
+  const { data, isLoading } = useQuery({ queryKey: ["talkcard", pid, level, vehicle], queryFn: () => api.get(`/insights/talkcard/${pid}`, { level: level || undefined, vehicle: vehicle || undefined }) });
+  const [logged, setLogged] = React.useState<string | null>(null);
+  React.useEffect(() => setLogged(null), [pid]);
+  if (isLoading || !data) return <Loading />;
+  const name = data.provider.name;
+  const log = async (reason: string) => {
+    try {
+      const r = await api.post("/insights/mentions", { provider_id: pid, level: level || null, reason });
+      setLogged(reason);
+      toast.success(`Vastgelegd: ${name} genoemd (${r.count_30d}× in 30 dagen)`);
+    } catch (e: any) { toast.error(e.message); }
+  };
+  if (!data.ready) return <Notice tone="caution" title="Nog geen vergelijking">{data.message}</Notice>;
+  const notOffered = data.level_info?.offered === false;
+  const price = data.price;
+  const empty = data.unknown === data.total;
+  return (
+    <div className="space-y-5">
+      {empty && <NotYetCompared />}
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center gap-4 px-6 py-5" style={{ background: "linear-gradient(120deg,#f0fbf8 0%,#f4f1ff 100%)" }}>
+          <ProviderLogo name={name} logoUrl={data.provider.logo} size={52} id={pid} />
+          <div className="min-w-0 flex-1">
+            <div className="text-[22px] font-extrabold tracking-tight">Vetera vs {name}</div>
+            {data.vehicles.length > 0 && (
+              <div className="mb-1 mt-1 inline-flex gap-1 rounded-[10px] bg-white/80 p-0.5 ring-1 ring-line">
+                {data.vehicles.map((v: string) => (
+                  <button key={v} onClick={() => onVehicle(v)} className={cn("h-7 rounded-[8px] px-2.5 text-[12.5px] font-semibold", data.vehicle === v ? "bg-ink text-white" : "text-ink-muted hover:text-ink")}>{VEH[v]}</button>
+                ))}
+              </div>
+            )}
+            <div className="text-[13px] text-ink-muted">{data.product.name}{level ? ` · ${LEVEL_SHORT[level]}` : ""}{data.level_info?.local_name ? ` · bij ${name}: ‘${data.level_info.local_name}’` : ""}</div>
+          </div>
+          <div className="flex gap-2">
+            <Stat2 label="Vetera beter" value={data.vetera_better.length} color="#00866f" />
+            <Stat2 label={`${name} beter`} value={data.competitor_better.length} color="#d9443c" />
+            <Stat2 label="Prijs" value={price.avg_diff_pct == null ? "–" : `${price.avg_diff_pct > 0 ? "+" : ""}${price.avg_diff_pct.toFixed(0)}%`} color="#f2994a" hint={price.avg_diff_pct == null ? "geen premies" : price.avg_diff_pct > 0 ? "duurder" : "goedkoper"} />
+          </div>
+        </div>
+        {notOffered && <Notice tone="caution" className="m-4">{name} biedt deze dekking volgens de voorwaarden niet aan.</Notice>}
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Column title="Vetera is beter" icon={<ThumbsUp className="h-4 w-4" />} items={data.vetera_better} tone="good" other={name} accent="#00a383" empty="Nog geen aantoonbaar voordeel vastgesteld." />
+        <Column title={`${name} is beter`} icon={<ThumbsDown className="h-4 w-4" />} items={data.competitor_better} tone="bad" other={name} accent="#e8544e" empty="Nog geen aantoonbaar nadeel vastgesteld." />
+        <Column title="Anders geregeld" icon={<ArrowLeftRight className="h-4 w-4" />} items={data.different} tone="diff" other={name} accent="#2a78d6" empty="Geen afwijkingen gevonden." />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <Card className="p-5">
+          <div className="mb-3 flex items-center gap-2 text-[15px] font-extrabold"><MessageCircleQuestion className="h-5 w-5 text-[#7b5cf0]" /> Als de klant zegt…</div>
+          {data.answers.length ? (
+            <ul className="space-y-3">
+              {data.answers.map((a: any, i: number) => (
+                <li key={i} className="rounded-[14px] bg-[#f4f1ff] px-4 py-3">
+                  <div className="text-[13.5px] font-bold text-[#4b32b8]">{a.claim}</div>
+                  <div className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">{a.answer}</div>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-[13px] text-ink-muted">Nog geen bezwaren af te leiden; er zijn geen punten waar {name} aantoonbaar beter is.</p>}
+        </Card>
+        <Card className="p-5">
+          <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Megaphone className="h-5 w-5 text-[#f2994a]" /> Klant noemde {name}</div>
+          <p className="mb-3 text-[12.5px] text-ink-muted">Leg met één klik vast waarom. De teamleider ziet zo welke concurrenten vaak langskomen. Er worden geen klantgegevens opgeslagen.</p>
+          <div className="flex flex-wrap gap-2">
+            {[["prijs", "Om de prijs"], ["dekking", "Om de dekking"], ["voorwaarden", "Km / leeftijd / gebruik"], ["service", "Service / bekendheid"], ["overig", "Anders"]].map(([k, l]) => (
+              <button key={k} onClick={() => log(k)} className={cn("flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold ring-1 transition-colors",
+                logged === k ? "bg-[#f2994a] text-white ring-[#f2994a]" : "bg-white text-ink-soft ring-line hover:bg-[#fff4ea]")}>
+                {logged === k && <CheckCircle2 className="h-3.5 w-3.5" />}{l}
+              </button>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+            <Button size="sm" variant="outline" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => nav(`/concurrenten/${pid}`)}>Alles over {name}</Button>
+            {data.provider.website && <a href={data.provider.website} target="_blank" rel="noreferrer"><Button size="sm" variant="ghost" icon={<ExternalLink className="h-3.5 w-3.5" />}>Website</Button></a>}
+          </div>
+        </Card>
+      </div>
+      <p className="text-[12px] text-ink-muted">{data.note} {data.unknown} van {data.total} kenmerken nog onbekend. Klik op een punt voor de bron.</p>
+    </div>
+  );
+}
+
+const VEH: Record<string, string> = { auto: "Auto", motor: "Motor", bromfiets: "Bromfiets" };
+
+function NotYetCompared() {
+  const nav = useNavigate();
+  return (
+    <Notice tone="attention" icon={<Sparkles />} title="De vergelijking is nog niet gemaakt">
+      De voorwaarden zijn opgehaald, maar nog niet gelezen. Laat AI ze lezen in het startpakket (stap 3; je ziet eerst de kosten).{" "}
+      <button className="font-semibold underline" onClick={() => nav("/start")}>Naar het startpakket</button>
+    </Notice>
+  );
+}
+
+function Stat2({ label, value, color, hint }: { label: string; value: React.ReactNode; color: string; hint?: string }) {
+  return (
+    <div className="min-w-[96px] rounded-[14px] bg-white px-3.5 py-2 shadow-soft ring-1 ring-line">
+      <div className="text-[11px] font-semibold text-ink-muted">{label}</div>
+      <div className="text-[22px] font-extrabold tabular leading-tight" style={{ color }}>{value}</div>
+      {hint && <div className="text-[10.5px] text-ink-faint">{hint}</div>}
+    </div>
+  );
+}
+
+function StartHint() {
+  const nav = useNavigate();
+  return (
+    <Card className="overflow-hidden">
+      <div className="px-8 py-12 text-center" style={{ background: "linear-gradient(135deg,#e6faf4 0%,#efeaff 60%,#fff2e6 100%)" }}>
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#00866f] shadow-soft"><Rocket className="h-7 w-7" /></div>
+        <h1 className="text-[26px] font-extrabold">Nog geen concurrenten</h1>
+        <p className="mx-auto mt-2 max-w-lg text-[14px] text-ink-muted">Met het startpakket worden Vetera en de belangrijkste concurrenten klaargezet en worden hun actuele voorwaarden van de eigen websites opgehaald.</p>
+        <Button variant="primary" size="lg" className="mt-6" icon={<Rocket className="h-4 w-4" />} onClick={() => nav("/start")}>Naar het startpakket</Button>
+      </div>
+    </Card>
+  );
+}
+
+/* ================================================================== Teamleider */
+function TeamleadHome() {
+  const nav = useNavigate();
+  const [level, setLevel] = React.useState("");
+  const [days, setDays] = React.useState(90);
+  const { data, isLoading } = useQuery({ queryKey: ["teamlead", level, days], queryFn: () => api.get("/insights/teamlead", { level: level || undefined, days }) });
+  if (isLoading || !data) return <Loading />;
+  if (!data.providers.length) return <StartHint />;
+  const q = data.quality;
+  const pct = q.findings ? Math.round((q.reviewed / q.findings) * 100) : 0;
+  const maxBar = Math.max(1, ...data.providers.map((p: any) => Math.max(p.better, p.worse)));
+  return (
+    <div className="space-y-6">
+      {q.findings === 0 && <NotYetCompared />}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="text-[13px] font-semibold text-[#6a4be6]">Marktbeeld</div>
+          <h1 className="text-[32px] font-extrabold tracking-tightest">Hoe staat Vetera ervoor?</h1>
+          <p className="mt-1 text-[14px] text-ink-muted">Vetera tegenover {data.providers.length} concurrenten, op basis van hun actuele voorwaarden.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <LevelPicker value={level} onChange={setLevel} />
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Periode" className="h-10 rounded-[12px] border-0 bg-white px-3 text-[13px] font-semibold shadow-soft ring-1 ring-line">
+            <option value={30}>30 dagen</option><option value={90}>90 dagen</option><option value={365}>12 maanden</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile color="#00a383" label="Concurrenten vergeleken" value={data.providers.length} />
+        <Tile color="#e8544e" label="Punten waar we verliezen" value={data.losing.reduce((a: number, x: any) => a + x.count, 0)} />
+        <Tile color="#f2994a" label={`Genoemd in gesprekken (${days} d)`} value={data.mentions_total} />
+        <Tile color="#7b5cf0" label="Door mens gecontroleerd" value={`${pct}%`} hint={`${q.reviewed} van ${q.findings} bevindingen`} />
+      </div>
+
+      {data.actions.length > 0 && (
+        <Card className="p-5">
+          <div className="mb-3 flex items-center gap-2 text-[15px] font-extrabold"><Sparkles className="h-5 w-5 text-[#6a4be6]" /> Aanbevolen acties</div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {data.actions.map((a: any, i: number) => (
+              <div key={i} className="rounded-[14px] px-4 py-3" style={{ background: ACTION_BG[a.type] || "#f3f2f9" }}>
+                <div className="text-[14px] font-bold">{a.title}</div>
+                <div className="mt-0.5 text-[13px] text-ink-soft">{a.text}</div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <RankCard title="Waar verliezen we" icon={<TrendingDown className="h-5 w-5 text-[#e8544e]" />} items={data.losing} color="#e8544e" total={data.providers.length} empty="Nog geen punten gevonden waar concurrenten aantoonbaar ruimer zijn." />
+        <RankCard title="Waar winnen we" icon={<TrendingUp className="h-5 w-5 text-[#00a383]" />} items={data.winning} color="#00a383" total={data.providers.length} empty="Nog geen punten gevonden waar Vetera aantoonbaar ruimer is." />
+      </div>
+
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between px-5 pt-4 pb-2">
+          <div className="text-[15px] font-extrabold">Per concurrent</div>
+          <div className="flex gap-4 text-[11.5px] text-ink-muted"><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#00a383]" />Vetera beter</span><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#e8544e]" />concurrent beter</span></div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-[13.5px]">
+            <thead><tr className="text-left text-[11.5px] font-semibold uppercase tracking-wide text-ink-faint">
+              <th className="px-5 py-2">Concurrent</th><th className="px-3 py-2">Voor- en nadelen</th><th className="px-3 py-2 text-right">Bekend</th><th className="px-3 py-2 text-right">Prijs t.o.v. Vetera</th><th className="px-5 py-2 text-right">Genoemd</th>
+            </tr></thead>
+            <tbody>
+              {data.providers.map((p: any) => (
+                <tr key={p.id} onClick={() => nav(`/?c=${p.id}`)} className="cursor-pointer border-t border-line hover:bg-surface/60">
+                  <td className="px-5 py-2.5"><div className="flex items-center gap-2.5 font-semibold"><ProviderLogo name={p.name} logoUrl={p.logo} size={28} id={p.id} />{p.name}</div></td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex w-[110px] justify-end"><div className="h-3 rounded-l-md bg-[#00a383]" style={{ width: `${(p.better / maxBar) * 100}%` }} /></div>
+                      <div className="flex w-[110px]"><div className="h-3 rounded-r-md bg-[#e8544e]" style={{ width: `${(p.worse / maxBar) * 100}%` }} /></div>
+                      <span className="ml-1 text-[12px] tabular text-ink-muted">{p.better} / {p.worse}</span>
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular text-ink-muted">{p.total ? `${p.known} van ${p.total}` : "–"}</td>
+                  <td className="px-3 py-2.5 text-right tabular">{p.price_pct == null ? <span className="text-ink-faint">geen premies</span> : <span className={cn("font-semibold", p.price_pct > 0 ? "text-[#00775f]" : "text-[#c0332b]")}>{p.price_pct > 0 ? "+" : ""}{p.price_pct.toFixed(0)}%</span>}</td>
+                  <td className="px-5 py-2.5 text-right tabular font-semibold">{p.mentions || <span className="font-normal text-ink-faint">0</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="border-t border-line px-5 py-2.5 text-[11.5px] text-ink-muted">Prijs: positief = concurrent duurder dan Vetera. Klik op een rij voor de gesprekskaart.</p>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="p-5">
+          <div className="mb-3 text-[15px] font-extrabold">Wat noemen klanten?</div>
+          {data.reasons.length ? data.reasons.map((r: any) => (
+            <div key={r.reason} className="mb-2 flex items-center gap-3 text-[13px]">
+              <span className="w-[200px] truncate">{r.reason}</span>
+              <div className="h-2.5 flex-1 rounded-full bg-surface"><div className="h-2.5 rounded-full bg-[#f2994a]" style={{ width: `${(r.count / Math.max(...data.reasons.map((x: any) => x.count))) * 100}%` }} /></div>
+              <span className="w-8 text-right font-semibold tabular">{r.count}</span>
+            </div>
+          )) : <p className="text-[13px] text-ink-muted">Nog niets vastgelegd. Adviseurs kunnen op hun gesprekskaart met één klik aangeven dat een klant een concurrent noemde.</p>}
+        </Card>
+        <Card className="p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="text-[15px] font-extrabold">Gewijzigde voorwaarden</div>
+            <Button size="sm" variant="ghost" onClick={() => nav("/marktmonitor")}>Marktmonitor <ArrowRight className="h-3.5 w-3.5" /></Button>
+          </div>
+          {data.changes.length ? (
+            <ul className="divide-y divide-line">
+              {data.changes.map((c: any, i: number) => (
+                <li key={i} className="flex cursor-pointer items-center justify-between gap-3 py-2 text-[13px] hover:text-ink" onClick={() => nav(`/documenten/${c.document_id}`)}>
+                  <span className="min-w-0 truncate"><b>{c.provider}</b> · {c.document}</span>
+                  <span className="shrink-0 text-[12px] text-ink-muted">{c.changes ?? "?"} wijzigingen · {relative(c.date)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-[13px] text-ink-muted">Geen wijzigingen in deze periode. Start een broncontrole in de Marktmonitor om nieuwe versies op te halen.</p>}
+        </Card>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" icon={<FileText className="h-4 w-4" />} onClick={() => nav("/rapportages")}>Maandrapport voor het teamoverleg</Button>
+        <Button variant="outline" icon={<ShieldCheck className="h-4 w-4" />} onClick={() => nav("/kwaliteit")}>Bevindingen controleren</Button>
+      </div>
+    </div>
+  );
+}
+
+const ACTION_BG: Record<string, string> = { product: "#ffeceb", training: "#fff2e3", verkoop: "#e3f7f1", kwaliteit: "#efeaff", premie: "#e7f0fc" };
+
+function Tile({ color, label, value, hint }: { color: string; label: string; value: React.ReactNode; hint?: string }) {
+  return (
+    <div className="rounded-[20px] p-4 text-white shadow-soft" style={{ background: `linear-gradient(155deg, color-mix(in srgb, ${color} 80%, white) 0%, ${color} 100%)` }}>
+      <div className="text-[12.5px] font-semibold opacity-90">{label}</div>
+      <div className="mt-1 text-[32px] font-extrabold tabular leading-tight">{value}</div>
+      {hint && <div className="text-[11.5px] opacity-85">{hint}</div>}
+    </div>
+  );
+}
+
+function RankCard({ title, icon, items, color, total, empty }: { title: string; icon: React.ReactNode; items: any[]; color: string; total: number; empty: string }) {
+  return (
+    <Card className="p-5">
+      <div className="mb-3 flex items-center gap-2 text-[15px] font-extrabold">{icon} {title}</div>
+      {items.length ? (
+        <ul className="space-y-2.5">
+          {items.map((x) => (
+            <li key={x.feature}>
+              <div className="flex items-center justify-between text-[13.5px]"><span className="font-semibold">{x.feature}</span><span className="text-[12px] tabular text-ink-muted">{x.count} van {total}</span></div>
+              <div className="mt-1 h-2 rounded-full bg-surface"><div className="h-2 rounded-full" style={{ width: `${(x.count / Math.max(total, 1)) * 100}%`, background: color }} /></div>
+              <div className="mt-0.5 truncate text-[11.5px] text-ink-muted">{x.providers.join(", ")}</div>
+            </li>
+          ))}
+        </ul>
+      ) : <EmptyState className="py-6" title="Nog niets vastgesteld" description={empty} />}
+    </Card>
+  );
+}

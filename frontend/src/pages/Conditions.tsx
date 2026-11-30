@@ -42,7 +42,7 @@ export default function Conditions() {
   return (
     <div>
       <PageHeader module="voorwaarden"
-        title="Voorwaardenvergelijker"
+        title="Vergelijken"
         subtitle="Vergelijk polisvoorwaarden per kenmerk, met bronverwijzing naar document, pagina en artikel."
         actions={<Segmented value={view} onChange={(v) => { setView(v); setParams((p) => { p.set("view", v); return p; }); }} options={[
           { value: "overzicht", label: <><Eye className="h-3.5 w-3.5" /> Overzicht</> },

@@ -1,0 +1,41 @@
+import { Search, Headset, Users } from "lucide-react";
+import { useNavigate, useLocation } from "react-router-dom";
+import { motion } from "motion/react";
+import { cn } from "@/lib/utils";
+import { useRole, type Role } from "@/lib/role";
+
+const ROLES: { value: Role; label: string; icon: typeof Headset; hint: string }[] = [
+  { value: "adviseur", label: "Adviseur", icon: Headset, hint: "Voor- en nadelen tijdens het gesprek" },
+  { value: "teamleider", label: "Teamleider", icon: Users, hint: "Marktbeeld en acties" },
+];
+
+/** Bovenbalk: rolkeuze en zoeken. */
+export function Topbar({ onSearch }: { onSearch: () => void }) {
+  const [role, setRole] = useRole();
+  const nav = useNavigate();
+  const loc = useLocation();
+  const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
+  return (
+    <div className="no-print sticky top-0 z-20 border-b border-line bg-[color:var(--app-bg)]/85 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-[1360px] items-center gap-4 px-10 py-3">
+        <div className="flex rounded-[14px] bg-white p-1 shadow-soft ring-1 ring-line" role="tablist" aria-label="Kies je rol">
+          {ROLES.map((r) => (
+            <button key={r.value} role="tab" aria-selected={role === r.value} title={r.hint}
+              onClick={() => { setRole(r.value); if (loc.pathname !== "/") nav("/"); }}
+              className={cn("relative flex h-9 items-center gap-2 rounded-[10px] px-4 text-[13.5px] font-semibold transition-colors", role === r.value ? "text-white" : "text-ink-muted hover:text-ink")}>
+              {role === r.value && <motion.span layoutId="role-pill" className="absolute inset-0 rounded-[10px]" style={{ background: r.value === "adviseur" ? "linear-gradient(160deg,#16b893,#00866f)" : "linear-gradient(160deg,#8f74f5,#6a4be6)" }} transition={{ type: "spring", bounce: 0.15, duration: 0.35 }} />}
+              <r.icon className="relative h-4 w-4" />
+              <span className="relative">{r.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex-1" />
+        <button onClick={onSearch} className="flex w-[320px] max-w-[40vw] items-center gap-2 rounded-[12px] bg-white px-3 py-2 text-left text-[13px] text-ink-faint shadow-soft ring-1 ring-line hover:text-ink-muted">
+          <Search className="h-4 w-4" />
+          <span className="flex-1 truncate">Zoek concurrent, kenmerk of document</span>
+          <kbd className="rounded-md bg-surface px-1.5 font-sans text-[11px] text-ink-muted">{mac ? "⌘" : "Ctrl"} K</kbd>
+        </button>
+      </div>
+    </div>
+  );
+}

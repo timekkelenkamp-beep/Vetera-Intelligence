@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     app_password: str | None = None
     session_secret: str | None = None
     session_days: int = 30
+    # Eenmalig opnieuw beginnen en het startpakket ophalen na een update (standaard alleen online)
+    auto_startpack: bool | None = None
     auto_monitor: bool = False  # in de cloud: server voert broncontroles zelf uit als de gebruiker "automatisch" kiest
     user_agent: str = "VeteraIntelligence/1.0 (lokale broncontrole; respecteert robots.txt)"
 

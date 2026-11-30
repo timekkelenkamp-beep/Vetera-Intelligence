@@ -100,7 +100,7 @@ Harde regels:
 VEHICLE_NAMES = {"auto": "auto", "motor": "motor", "bromfiets": "bromfiets", "meerdere": ""}
 
 
-def start(db: Session, provider_id: int, dry_run: bool, progress=None) -> dict:
+def start(db: Session, provider_id: int, dry_run: bool, progress=None, ai_fallback: bool = True) -> dict:
     """Eerst de website zelf verkennen (sitemap, productpagina's, voorwaarden en verzekeringskaarten per
     dekking). Alleen als daar te weinig uit komt, zoekt de AI aanvullend op het domein van de aanbieder."""
     progress = progress or (lambda *a, **k: None)
@@ -125,7 +125,7 @@ def start(db: Session, provider_id: int, dry_run: bool, progress=None) -> dict:
         found = crawl.crawl_provider(client, robots, prov.website, delay=min(delay, 3), progress=progress)
     candidates = crawl_candidates(db, prov, found)
     analysis, notes = None, None
-    if len([d for d in candidates["documents"] if d["kind"] == "document"]) < 2:
+    if ai_fallback and len([d for d in candidates["documents"] if d["kind"] == "document"]) < 2:
         progress("Te weinig gevonden op de website; aanvullend zoeken met AI…")
         try:
             data, analysis = run_structured(db, kind="productonderzoek", system=SYSTEM, user_text=user,
@@ -419,7 +419,8 @@ def import_selected(db: Session, provider_id: int, analysis_id: int, selection: 
                 db.commit()
             except (FetchError, DocumentError) as exc:
                 db.rollback()
-                errors.append(f"{d['title']}: {exc}")
+                if "identiek document bestaat al" not in str(exc):  # zelfde PDF via een andere link: geen fout
+                    errors.append(f"{d['title']}: {exc}")
             except Exception as exc:  # noqa: BLE001
                 db.rollback()
                 errors.append(f"{d['title']}: ophalen mislukt ({type(exc).__name__})")

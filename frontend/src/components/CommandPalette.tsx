@@ -40,7 +40,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       const m = MODULES[k];
       out.push({ key: `nav-${k}`, title: m.label, icon: m.icon, color: m.color, group: "Ga naar", run: go(() => nav(m.to)) });
     });
-    if (ql.length > 2) out.push({ key: "ask", title: `Onderzoek: “${q.trim()}”`, subtitle: "Vraag stellen aan de onderzoeksassistent", icon: Sparkles, color: MODULES.dashboard.color, group: "Acties", run: go(() => nav(`/onderzoek?q=${encodeURIComponent(q.trim())}`)) });
+    if (ql.length > 2) out.push({ key: "ask", title: `Onderzoek: “${q.trim()}”`, subtitle: "Vraag stellen aan de onderzoeksassistent", icon: Sparkles, color: MODULES.onderzoek.color, group: "Acties", run: go(() => nav(`/onderzoek?q=${encodeURIComponent(q.trim())}`)) });
     (data || []).forEach((r, i) => {
       const t = TYPE[r.type] || TYPE.document;
       out.push({
