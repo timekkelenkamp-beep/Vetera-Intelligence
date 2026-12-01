@@ -1,7 +1,7 @@
-import { LayoutGrid, Building2, Columns3, Calculator, Radar, Lightbulb, FileBarChart, FolderOpen, Settings, Compass, Rocket, Search, Gauge, BadgeCheck, MessageSquareWarning, Trophy, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Building2, Columns3, Calculator, Radar, Lightbulb, FileBarChart, FolderOpen, Settings, Compass, Rocket, Search, Gauge, BadgeCheck, MessageSquareWarning, Trophy, ListChecks, type LucideIcon } from "lucide-react";
 
 // Elk onderdeel heeft een eigen, heldere kleur.
-export type ModuleKey = "overzicht" | "dashboard" | "concurrenten" | "voorwaarden" | "advies" | "premielab" | "marktmonitor" | "verbeterradar" | "rapportages" | "bronnen" | "instellingen" | "startpakket" | "onderzoek" | "vetera" | "ontbreekt" | "quiz";
+export type ModuleKey = "overzicht" | "dashboard" | "concurrenten" | "voorwaarden" | "advies" | "premielab" | "marktmonitor" | "verbeterradar" | "rapportages" | "bronnen" | "instellingen" | "startpakket" | "onderzoek" | "vetera" | "ontbreekt" | "quiz" | "beoordelen";
 export const MODULES: Record<ModuleKey, { label: string; to: string; icon: LucideIcon; color: string; end?: boolean; hint?: string }> = {
   overzicht: { label: "Overzicht", to: "/", icon: LayoutGrid, color: "#00a383", end: true, hint: "Gesprekshulp of marktbeeld" },
   voorwaarden: { label: "Vergelijken", to: "/voorwaarden", icon: Columns3, color: "#2a78d6", hint: "Vetera naast de markt" },
@@ -17,11 +17,12 @@ export const MODULES: Record<ModuleKey, { label: string; to: string; icon: Lucid
   startpakket: { label: "Startpakket", to: "/start", icon: Rocket, color: "#00866f" },
   vetera: { label: "Vetera-gegevens", to: "/vetera", icon: BadgeCheck, color: "#00a383" },
   ontbreekt: { label: "Wat ontbreekt", to: "/ontbreekt", icon: MessageSquareWarning, color: "#e8544e" },
+  beoordelen: { label: "Snel beoordelen", to: "/beoordelen", icon: ListChecks, color: "#7b5cf0", hint: "Klopt wat de app las?" },
   quiz: { label: "Quiz", to: "/quiz", icon: Trophy, color: "#e0a800", hint: "Ken je concurrent" },
   instellingen: { label: "Instellingen", to: "/instellingen", icon: Settings, color: "#8e8e93" },
 };
 export const NAV_MAIN: ModuleKey[] = ["overzicht", "voorwaarden", "concurrenten", "premielab"];
-export const NAV_MORE: ModuleKey[] = ["vetera", "ontbreekt", "quiz", "marktmonitor", "verbeterradar", "advies", "rapportages", "onderzoek", "bronnen", "dashboard", "startpakket", "instellingen"];
+export const NAV_MORE: ModuleKey[] = ["vetera", "beoordelen", "ontbreekt", "quiz", "marktmonitor", "verbeterradar", "advies", "rapportages", "onderzoek", "bronnen", "dashboard", "startpakket", "instellingen"];
 export const NAV_ORDER: ModuleKey[] = [...NAV_MAIN, ...NAV_MORE];
 
 export function tileStyle(color: string) {

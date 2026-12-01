@@ -171,15 +171,30 @@ function DataSettings() {
     fd.append("file", file);
     try { const r = await api.upload("/restore", fd); toast.success(`Hersteld. Veiligheidsback-up: ${r.safety_backup}`); qc.invalidateQueries(); } catch (e: any) { toast.error(e.message); }
   };
+  const restoreNamed = async (file: string, created: string) => {
+    const t = prompt(`Alle huidige gegevens worden vervangen door de back-up van ${date(created, true)}. Er wordt eerst een veiligheidsback-up gemaakt.\n\nTyp HERSTELLEN om door te gaan.`);
+    if (t !== "HERSTELLEN") return;
+    try { const r = await api.post(`/backups/${file}/restore`, { confirm: t }); toast.success(`Hersteld. Veiligheidsback-up: ${r.safety_backup}`); qc.invalidateQueries(); } catch (e: any) { toast.error(e.message); }
+  };
   const doDelete = async () => {
     try { const r = await api.post("/data/delete", { what: del, confirm: confirmText }); toast.success(`${r.deleted} items verwijderd`); setDel(""); setConfirmText(""); qc.invalidateQueries(); } catch (e: any) { toast.error(e.message); }
   };
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <Card>
-        <CardHeader title="Back-up en herstel" subtitle="Database, documenten, imports, logo's en rapporten in één ZIP-bestand" actions={<Button variant="primary" icon={<Database className="h-4 w-4" />} onClick={make} loading={busy}>Back-up maken</Button>} />
+        <CardHeader title="Back-up en herstel" subtitle="Database, documenten, imports, logo's en rapporten in één ZIP-bestand. Elke week en vóór elke update maakt de app automatisch een back-up (de laatste 6 blijven bewaard)." actions={<Button variant="primary" icon={<Database className="h-4 w-4" />} onClick={make} loading={busy}>Back-up maken</Button>} />
         <ul className="divide-y divide-line">
-          {backups.data?.map((b) => <li key={b.file} className="flex items-center justify-between px-5 py-2.5 text-[12.5px]"><span>{b.file}<span className="ml-2 text-ink-muted">{(b.size / 1024 / 1024).toFixed(1)} MB · {date(b.created, true)}</span></span><a href={api.url(`/backups/${b.file}`)} className="text-accent"><Download className="h-4 w-4" /></a></li>)}
+          {backups.data?.map((b) => (
+            <li key={b.file} className="flex items-center justify-between gap-3 px-5 py-2.5 text-[12.5px]">
+              <span className="min-w-0"><span className="font-semibold">{date(b.created, true)}</span>
+                <span className="ml-2 rounded-full bg-surface px-2 py-0.5 text-[11px] text-ink-muted">{b.auto ? "automatisch" : "handmatig"}</span>
+                <span className="ml-2 text-ink-muted">{(b.size / 1024 / 1024).toFixed(1)} MB</span></span>
+              <span className="flex shrink-0 items-center gap-3">
+                <button onClick={() => restoreNamed(b.file, b.created)} className="text-[12px] font-semibold text-accent hover:underline">Herstellen</button>
+                <a href={api.url(`/backups/${b.file}`)} className="text-accent" aria-label="Downloaden"><Download className="h-4 w-4" /></a>
+              </span>
+            </li>
+          ))}
         </ul>
         <div className="border-t border-line p-5">
           <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-accent hover:underline"><UploadCloud className="h-4 w-4" /> Back-up terugzetten…<input type="file" accept=".zip" className="hidden" onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} /></label>

@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     session_days: int = 30
     # Eenmalig opnieuw beginnen en het startpakket ophalen na een update (standaard alleen online)
     auto_startpack: bool | None = None
+    auto_backup: bool = True  # wekelijkse automatische back-up (VETERA_AUTO_BACKUP=false om uit te zetten)
     auto_monitor: bool = False  # in de cloud: server voert broncontroles zelf uit als de gebruiker "automatisch" kiest
     user_agent: str = "VeteraIntelligence/1.0 (lokale broncontrole; respecteert robots.txt)"
 

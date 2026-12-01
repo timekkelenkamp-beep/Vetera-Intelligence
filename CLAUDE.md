@@ -35,7 +35,10 @@ de backend op http://127.0.0.1:3000.
   automatisch na een update (`STARTPACK_VERSION`, uit te zetten met `VETERA_AUTO_STARTPACK=false`).
 - `app/services/roles.py`: gesprekskaart (adviseur), vermeldingen en marktbeeld (teamleider), `fit` (Past deze
   klant?), `answer` (Ctrl+K), `arguments`, `offer_stats`, `quiz` (afleiders via `_distinct`). Na een nieuwe
-  documentversie roept de monitor `prefill.recheck_after_new_version` aan (alleen meldingen, nooit wijzigen). Rolkeuze in de
+  documentversie roept de monitor `prefill.recheck_after_new_version` aan (alleen meldingen, nooit wijzigen).
+  Ook `client_advice`, `update_mention`/`argument_stats`, `propose_gap`/`hunt_board` (gatenjacht: alleen met
+  geverifieerd citaat, origin `adviseur`, `contributor`). `services/review.py`: Snel beoordelen + twijfeldetectie.
+  Back-ups: `routers/system.make_backup(kind)`, `auto_backup_if_due` (wekelijks, `VETERA_AUTO_BACKUP`). Rolkeuze in de
   frontend via `lib/role.ts` (localStorage), startpagina `pages/Home.tsx`.
 - `app/services/`: documents (PDF, clausules, citaatverificatie, diff), premiums (vergelijkbaarheid), excel_import,
   analysis (matrix, scores, lokale verkoopargumenten/radar), ai_client + ai_tasks (Claude, structured outputs,

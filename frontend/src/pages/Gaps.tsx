@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Check, Search, MessageSquareWarning, ArrowRight } from "lucide-react";
 import { api } from "@/lib/api";
+import { useRole } from "@/lib/role";
 import { cn, relative } from "@/lib/utils";
 import { ProviderLogo } from "@/components/common";
 import { Dialog } from "@/components/ui/overlay";
@@ -31,7 +32,7 @@ export default function Gaps() {
 
   return (
     <div>
-      <PageHeader module="ontbreekt" title="Wat ontbreekt" subtitle={`${pct}% van alle kenmerken is bekend. Klik op een leeg vakje: de app zoekt gratis in de opgeslagen documenten naar de passage.`} />
+      <PageHeader module="ontbreekt" title="Wat ontbreekt" subtitle={`${pct}% van alle kenmerken is bekend. Klik op een leeg vakje: de app zoekt gratis in de opgeslagen documenten naar de passage. Adviseurs verdienen punten in de gatenjacht.`} />
       {data.feedback.length > 0 && (
         <Card className="mb-5 p-5">
           <div className="mb-2 flex items-center gap-2 text-[15px] font-extrabold"><MessageSquareWarning className="h-5 w-5 text-[#e8544e]" /> Meldingen van adviseurs</div>
@@ -108,23 +109,33 @@ function SuggestDialog({ cell, onClose }: { cell: any; onClose: () => void }) {
   const [status, setStatus] = React.useState("gedekt");
   const [value, setValue] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [role] = useRole();
+  const advisor = role === "adviseur";
+  const [who, setWho] = React.useState(() => { try { return localStorage.getItem("vi-quiz-name") || ""; } catch { return ""; } });
   const choose = (i: number) => { setPick(i); setQuote((data![i].snippet || "").slice(0, 300)); };
   const save = async () => {
     const s = data![pick!];
     setBusy(true);
     try {
-      await api.post("/findings", { product_id: cell.col.product_id, feature_id: cell.feature.id, status, value_text: value || null,
-        quote, document_version_id: s.version_id, page_number: s.page_number, article: s.article,
-        explanation: "Overgenomen via ‘Wat ontbreekt’ (passagezoeker) en door een mens beoordeeld." });
-      toast.success("Bevinding vastgelegd");
-      ["gaps", "talkcard", "teamlead", "overview", "findings"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      if (advisor) {
+        try { localStorage.setItem("vi-quiz-name", who); } catch { /* geen opslag beschikbaar */ }
+        await api.post("/insights/gaps/propose", { product_id: cell.col.product_id, feature_id: cell.feature.id, status, value_text: value || null,
+          quote, document_version_id: s.version_id, page_number: s.page_number, article: s.article, contributor: who });
+        toast.success("Voorstel ingediend: de teamleider beoordeelt het. +1 punt, +3 na goedkeuring");
+      } else {
+        await api.post("/findings", { product_id: cell.col.product_id, feature_id: cell.feature.id, status, value_text: value || null,
+          quote, document_version_id: s.version_id, page_number: s.page_number, article: s.article,
+          explanation: "Overgenomen via ‘Wat ontbreekt’ (passagezoeker) en door een mens beoordeeld." });
+        toast.success("Bevinding vastgelegd");
+      }
+      ["hunt-board", "review", "gaps", "talkcard", "teamlead", "overview", "findings"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       onClose();
     } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
   };
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()} size="lg" title={`${cell.feature.label} · ${cell.col.name}`}
       description="Gevonden passages in de opgeslagen documenten. Kies de juiste, maak het citaat korter als dat nodig is en geef aan wat er staat."
-      footer={<><Button variant="ghost" onClick={onClose}>Annuleren</Button><Button variant="primary" disabled={pick === null || quote.length < 8} loading={busy} onClick={save}>Vastleggen</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>Annuleren</Button><Button variant="primary" disabled={pick === null || quote.length < 8 || (advisor && !who.trim())} loading={busy} onClick={save}>{advisor ? "Voorstel indienen" : "Vastleggen"}</Button></>}>
       {isLoading ? <Loading /> : !data?.length ? (
         <Notice tone="neutral">Geen passage gevonden in de opgeslagen documenten. Mogelijk staat het alleen in de polisvoorwaarden die nog niet zijn opgehaald, of het staat er niet in. Ontbreken betekent niet ‘niet verzekerd’.</Notice>
       ) : (
@@ -148,6 +159,8 @@ function SuggestDialog({ cell, onClose }: { cell: any; onClose: () => void }) {
               <div className="flex flex-wrap gap-2">{STATUSES.map((s) => (
                 <button key={s.value} onClick={() => setStatus(s.value)} className={cn("h-8 rounded-[10px] px-3 text-[12.5px] font-semibold ring-1", status === s.value ? "bg-ink text-white ring-ink" : "bg-white ring-line")}>{s.label}</button>
               ))}</div>
+              {advisor && <input value={who} onChange={(e) => setWho(e.target.value)} placeholder="Je voornaam (voor de gatenjacht)" aria-label="Je voornaam" maxLength={60}
+                className="h-9 w-full rounded-[10px] border-0 bg-white px-3 text-[13px] ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]" />}
               <input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Korte waarde, bijv. ‘€ 150’ of ‘max. 7.500 km’ (optioneel)" aria-label="Waarde"
                 className="h-9 w-full rounded-[10px] border-0 bg-white px-3 text-[13px] ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]" />
             </div>

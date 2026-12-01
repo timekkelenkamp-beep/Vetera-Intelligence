@@ -126,3 +126,15 @@ test("quiz, donkere modus en 'Past deze klant?' werken zonder fouten", async ({ 
   await expect(page.getByText("Kilometers per jaar")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("snel beoordelen, klantadvies en back-ups tonen zonder fouten", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/beoordelen");
+  await expect(page.getByRole("heading", { name: "Snel beoordelen" })).toBeVisible();
+  await expect(page.getByText(/Niets meer te beoordelen|De app leest/)).toBeVisible();
+  await page.goto("/klantadvies?vehicle=auto&km=5000");
+  await expect(page.getByText("Past Vetera bij deze klant?")).toBeVisible();
+  await page.goto("/instellingen");
+  expect(errors).toEqual([]);
+});

@@ -142,7 +142,8 @@ def review_finding(fid: int, data: dict, db: Session = Depends(get_db)):
         nf = Finding(product_id=f.product_id, feature_id=f.feature_id, origin="handmatig", review_status="gecorrigeerd",
                      locked=True, coverage_level=new_level, status=f.status, value_text=f.value_text, value_number=f.value_number,
                      explanation=f.explanation, document_version_id=f.document_version_id, page_number=f.page_number,
-                     article=f.article, quote=f.quote, quote_verified=f.quote_verified, confidence="hoog")
+                     article=f.article, quote=f.quote, quote_verified=f.quote_verified, confidence="hoog",
+                     contributor=f.contributor)
         changes = {}
         for k in ("status", "value_text", "value_number", "explanation", "page_number", "article", "quote",
                   "document_version_id"):

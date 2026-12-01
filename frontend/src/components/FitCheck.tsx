@@ -1,10 +1,11 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, XCircle, HelpCircle, AlertTriangle } from "lucide-react";
+import { CheckCircle2, XCircle, HelpCircle, AlertTriangle, Printer } from "lucide-react";
+import { AdviceSummary, adviceParams } from "@/pages/Klantadvies";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ProviderLogo } from "./common";
-import { Card, Loading } from "./ui/primitives";
+import { Button, Card, Loading } from "./ui/primitives";
 
 const V: Record<string, { label: string; icon: any; color: string; bg: string }> = {
   past: { label: "Past", icon: CheckCircle2, color: "#00775f", bg: "color-mix(in srgb, #00775f 13%, var(--mix-base))" },
@@ -20,6 +21,14 @@ export function FitCheck({ vehicle, level, onOpen }: { vehicle: string; level: s
   const [km, setKm] = React.useState("5000");
   const [daily, setDaily] = React.useState(false);
   const [age, setAge] = React.useState("");
+  const [competitor, setCompetitor] = React.useState<number | null>(null);
+  const comps = useQuery({ queryKey: ["competitors", vehicle], queryFn: () => api.get<any[]>("/insights/competitors", { vehicle }) });
+  const ap = adviceParams({ vehicle, level, year, km, daily, age, competitor });
+  const advice = useQuery({ queryKey: ["advice", ap], queryFn: () => api.get("/insights/advice", ap), enabled: !!competitor, placeholderData: (p) => p });
+  const printAdvice = () => {
+    const qs = new URLSearchParams(Object.entries(ap).filter(([, v]) => v !== undefined && v !== false).map(([k, v]) => [k, String(v)]));
+    window.open(`/klantadvies?${qs}`, "_blank");
+  };
   const params = { vehicle, level: level || undefined, build_year: Number(year) || undefined, km: Number(km) || undefined, daily, driver_age: Number(age) || undefined };
   const { data, isFetching } = useQuery({ queryKey: ["fit", params], queryFn: () => api.get("/insights/fit", params), placeholderData: (p) => p });
   const field = "h-11 w-full rounded-[12px] border-0 bg-white px-3 text-[15px] font-semibold ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]";
@@ -41,8 +50,24 @@ export function FitCheck({ vehicle, level, onOpen }: { vehicle: string; level: s
             </div>
           </div>
         </div>
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <label className="flex flex-col text-[12.5px] font-semibold text-ink-muted">Noemt de klant een concurrent?
+            <select value={competitor ?? ""} onChange={(e) => setCompetitor(e.target.value ? Number(e.target.value) : null)} aria-label="Genoemde concurrent"
+              className={cn(field, "mt-1 w-[260px] cursor-pointer")}>
+              <option value="">Nee / weet ik niet</option>
+              {(comps.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <Button variant="outline" icon={<Printer className="h-4 w-4" />} onClick={printAdvice} className="h-11">Samenvatting afdrukken</Button>
+        </div>
         <p className="mt-3 text-[12px] text-ink-muted">Voertuig is {Number(year) ? thisYear - Number(year) : "?"} jaar oud. Getoetst aan minimale leeftijd, kilometergrens, dagelijks gebruik en leeftijd bestuurder uit de voorwaarden.</p>
       </Card>
+      {competitor && advice.data && (
+        <Card className="p-5">
+          <div className="mb-3 text-[15px] font-extrabold">Klantadvies: Vetera en {advice.data.competitor_name}</div>
+          <AdviceSummary data={advice.data} />
+        </Card>
+      )}
       {!data ? <Loading /> : (
         <>
           <div className="flex flex-wrap gap-2 text-[13px] font-semibold">

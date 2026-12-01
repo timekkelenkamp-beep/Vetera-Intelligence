@@ -182,3 +182,41 @@ def quiz_save(data: dict, db: Session = Depends(get_db)):
 def quiz_board(days: int = 90, db: Session = Depends(get_db)):
     from ..services import roles
     return roles.quiz_board(db, days)
+
+
+@router.get("/review")
+def review_queue(provider_id: int | None = None, only_doubt: bool = False, limit: int = 40, db: Session = Depends(get_db)):
+    from ..services import review
+    return review.queue(db, provider_id, only_doubt, max(1, min(limit, 200)))
+
+
+@router.get("/advice")
+def client_advice(vehicle: str = "auto", build_year: int | None = None, km: int | None = None, daily: bool = False,
+                  driver_age: int | None = None, level: str | None = None, competitor_id: int | None = None,
+                  db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.client_advice(db, vehicle, build_year, km, daily, driver_age, level, competitor_id)
+
+
+@router.patch("/mentions/{mid}")
+def mention_update(mid: int, data: dict, db: Session = Depends(get_db)):
+    from ..services import roles
+    return _run(roles.update_mention, db, mid, data.get("outcome"), data.get("argument"))
+
+
+@router.get("/arguments/stats")
+def argument_stats(days: int = 180, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.argument_stats(db, days)
+
+
+@router.post("/gaps/propose")
+def propose_gap(data: dict, db: Session = Depends(get_db)):
+    from ..services import roles
+    return _run(roles.propose_gap, db, data)
+
+
+@router.get("/gaps/board")
+def hunt_board(days: int = 90, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.hunt_board(db, days)

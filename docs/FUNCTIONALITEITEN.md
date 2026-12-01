@@ -215,3 +215,39 @@ voertuigleeftijd is nu een kernkenmerk.
 
 ## Donkere modus
 Knop rechtsboven (maan/zon). Standaard volgt de app de systeeminstelling; de keuze wordt per browser onthouden.
+
+## Snel beoordelen (Meer → Snel beoordelen)
+Eén bevinding tegelijk met de passage in zijn verband (citaat gemarkeerd). Toetsen: **G** klopt, **X** klopt niet,
+**C** corrigeren, **S** overslaan. Dezelfde regel bij meerdere producten van één aanbieder (bijv. auto en motor) is
+één kaart. Twijfelgevallen komen eerst:
+- tegenstrijdig tussen dekkingsniveaus (bij een ruimere dekking minder dan bij een smallere; alleen dekkingskenmerken);
+- citaat niet letterlijk teruggevonden;
+- ‘Klopt niet’ gemeld door een adviseur;
+- nieuwere documentversie waarin het citaat niet meer staat.
+De app signaleert alleen; niets wordt automatisch aangepast. Goedgekeurde punten krijgen op de gesprekskaart een
+groen ‘gecontroleerd’.
+
+## Klantadvies (Overzicht → Past deze klant? → concurrent kiezen)
+Profiel plus de concurrent die de klant noemt geeft één overzicht: past Vetera, past de concurrent, waarom Vetera
+voor déze klant, waar de concurrent sterker is, wat te zeggen en welke andere aanbieders passen. ‘Samenvatting
+afdrukken’ opent een A4 (`/klantadvies`) met datum en voorbehoud.
+
+## Sneltoetsen op de gesprekskaart
+Begin te typen om een concurrent te zoeken, **Enter** opent de eerste, **1/2/3** kiest auto/motor/bromfiets,
+**Esc** gaat terug.
+
+## Wat werkt in gesprekken
+Na ‘Klant noemde …’ kiest de adviseur het gebruikte argument en de afloop (behouden/verloren). De teamleider ziet
+per argument het percentage behouden klanten (laatste 180 dagen).
+
+## Gatenjacht
+Adviseurs vullen lege vakjes via Wat ontbreekt met hun voornaam. Alleen met een citaat dat letterlijk in het
+document staat; het voorstel komt bovenaan in Snel beoordelen. Punten: 1 zolang het wacht, 3 na goedkeuring.
+
+## Tijdlijn per concurrent
+Concurrenten → aanbieder → Tijdlijn toont nu ook ‘mogelijk gewijzigd’-meldingen en correcties/afwijzingen.
+
+## Automatische back-ups
+Wekelijks en vóór elke update van het startpakket (de laatste 6 automatische blijven bewaard; handmatige altijd).
+Herstellen kan per back-up bij Instellingen → Gegevens (bevestigen met HERSTELLEN; eerst een veiligheidsback-up).
+Uitzetten: `VETERA_AUTO_BACKUP=false`.

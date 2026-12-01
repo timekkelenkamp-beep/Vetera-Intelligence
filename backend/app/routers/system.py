@@ -174,10 +174,14 @@ def mark_hist(oid: int, db: Session = Depends(get_db)):
 
 
 # ---------------------------------------------------------------- back-up & herstel
-def make_backup() -> Path:
+AUTO_KEEP = 6  # zoveel automatische back-ups bewaren (handmatige blijven altijd staan)
+
+
+def make_backup(kind: str = "backup") -> Path:
+    """kind: 'backup' (handmatig) of 'auto' (wekelijks/voor een update; oudste automatische worden opgeruimd)."""
     s = get_settings()
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    out = s.backups_dir / f"vetera_backup_{stamp}.zip"
+    out = s.backups_dir / f"vetera_{kind}_{stamp}.zip"
     tmpdb = Path(tempfile.mkdtemp()) / "vetera.db"
     src = sqlite3.connect(str(s.db_path))
     dst = sqlite3.connect(str(tmpdb))
@@ -192,7 +196,20 @@ def make_backup() -> Path:
             for f in base.rglob("*"):
                 if f.is_file():
                     z.write(f, f"{sub}/{f.relative_to(base).as_posix()}")
+    shutil.rmtree(tmpdb.parent, ignore_errors=True)
+    if kind == "auto":
+        for old in sorted(s.backups_dir.glob("vetera_auto_*.zip"), reverse=True)[AUTO_KEEP:]:
+            old.unlink(missing_ok=True)
     return out
+
+
+def auto_backup_if_due(days: int = 7) -> Path | None:
+    """Wekelijkse automatische back-up (alleen als de laatste automatische ouder is dan ``days`` dagen)."""
+    d = get_settings().backups_dir
+    last = max((f.stat().st_mtime for f in d.glob("vetera_auto_*.zip")), default=0)
+    if datetime.now().timestamp() - last < days * 86400:
+        return None
+    return make_backup("auto")
 
 
 @router.post("/backup")
@@ -204,7 +221,8 @@ def backup():
 @router.get("/backups")
 def list_backups():
     d = get_settings().backups_dir
-    return [{"file": f.name, "size": f.stat().st_size, "created": datetime.fromtimestamp(f.stat().st_mtime).isoformat()}
+    return [{"file": f.name, "size": f.stat().st_size, "created": datetime.fromtimestamp(f.stat().st_mtime).isoformat(),
+             "auto": f.name.startswith("vetera_auto_")}
             for f in sorted(d.glob("*.zip"), reverse=True)]
 
 
@@ -218,10 +236,28 @@ def download_backup(name: str):
 
 @router.post("/restore")
 async def restore(file: UploadFile = File(...)):
-    s = get_settings()
     tmp = Path(tempfile.mkdtemp())
     zpath = tmp / "restore.zip"
     zpath.write_bytes(await file.read())
+    return _restore_zip(zpath, tmp)
+
+
+@router.post("/backups/{name}/restore")
+def restore_named(name: str, data: dict):
+    """Herstel een back-up die al op de server staat. Vereist bevestigingstekst 'HERSTELLEN'."""
+    if data.get("confirm") != "HERSTELLEN":
+        raise HTTPException(422, "Typ HERSTELLEN om te bevestigen")
+    p = get_settings().backups_dir / Path(name).name
+    if not p.exists() or p.suffix != ".zip":
+        raise HTTPException(404, "Back-up niet gevonden")
+    tmp = Path(tempfile.mkdtemp())
+    zpath = tmp / "restore.zip"
+    shutil.copy(p, zpath)
+    return _restore_zip(zpath, tmp)
+
+
+def _restore_zip(zpath: Path, tmp: Path) -> dict:
+    s = get_settings()
     try:
         with zipfile.ZipFile(zpath) as z:
             names = z.namelist()
@@ -252,6 +288,15 @@ async def restore(file: UploadFile = File(...)):
     from ..services.migrate import upgrade_database
     upgrade_database()
     fixed = fix_paths()
+    shutil.rmtree(tmp, ignore_errors=True)
+    from ..services.common import audit
+    from ..db import SessionLocal
+    db = SessionLocal()
+    try:
+        audit(db, "data", None, "back-up_hersteld", {"veiligheidsback-up": safety.name})
+        db.commit()
+    finally:
+        db.close()
     return {"ok": True, "safety_backup": safety.name, "paths_fixed": fixed}
 
 

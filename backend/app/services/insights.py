@@ -313,7 +313,9 @@ def timeline(db: Session, provider_id: int) -> dict:
         for (day, pid, origin), fs in byday.items():
             events.append({"type": "bevinding", "date": datetime.combine(day, datetime.min.time()).isoformat(),
                            "title": f"{len(fs)} bevinding(en) vastgelegd – {pnames.get(pid)}",
-                           "detail": {"handmatig": "handmatig", "ai": "door AI (te beoordelen)", "lokaal": "passagezoeker"}
+                           "detail": {"handmatig": "handmatig", "ai": "door AI (te beoordelen)", "lokaal": "passagezoeker",
+                                      "voorvergelijking": "voorvergelijking (citaat geverifieerd)",
+                                      "adviseur": "voorstel van een adviseur (gatenjacht)"}
                            .get(origin, origin), "link": f"/producten/{pid}"})
     for a in db.scalars(select(AuditLog).where(AuditLog.entity == "provider", AuditLog.entity_id == prov.id)):
         if a.action == "bijgewerkt" and a.changes and "status" in a.changes:
@@ -323,6 +325,18 @@ def timeline(db: Session, provider_id: int) -> dict:
         elif a.action in ("aangemaakt", "samengevoegd"):
             events.append({"type": "status", "date": a.at.isoformat(), "title": f"Aanbieder {a.action}",
                            "detail": None, "link": None})
+        feats = {f.id: f.label for f in db.scalars(select(Feature))}
+        fmap = {f.id: f for f in db.scalars(select(Finding).where(Finding.product_id.in_(pids)))}
+        names = {"gecorrigeerd": "Gecorrigeerd", "afgewezen": "Afgewezen (klopt niet)", "goedgekeurd": "Goedgekeurd"}
+        for a in db.scalars(select(AuditLog).where(AuditLog.entity == "finding", AuditLog.entity_id.in_(list(fmap) or [0]),
+                                                   AuditLog.action.in_(["gecorrigeerd", "afgewezen"]))):
+            f = fmap[a.entity_id]
+            events.append({"type": "correctie", "date": a.at.isoformat(),
+                           "title": f"{names[a.action]}: {feats.get(f.feature_id, 'kenmerk')}",
+                           "detail": f.value_text or FINDING_STATUSES.get(f.status, f.status), "link": f"/producten/{f.product_id}"})
+    for n in db.scalars(select(Notification).where(Notification.title.like(f"Mogelijk gewijzigd: {prov.name} –%"))):
+        events.append({"type": "mogelijk_gewijzigd", "date": n.created_at.isoformat(), "title": n.title,
+                       "detail": n.body, "link": n.link})
     events.sort(key=lambda e: e["date"], reverse=True)
     return {"provider": {"id": prov.id, "name": prov.name}, "events": events}
 

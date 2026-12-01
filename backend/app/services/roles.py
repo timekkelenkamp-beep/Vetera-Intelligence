@@ -279,13 +279,14 @@ def teamlead(db: Session, level: str | None = None, days: int = 90, segment: str
         actions.append({"type": "training", "title": f"Bereid adviseurs voor op {top_m['name']}",
                         "text": f"{top_m['mentions']}× genoemd door klanten in de laatste {days} dagen. Deel de gesprekskaart."})
     if winning:
-        actions.append({"type": "verkoop", "title": f"Benadruk ‘{winning[0]['feature']}’",
+        actions.append({"type": "verkoop", "title": f"Benadruk ‘{winning[0]['feature']}’", "link": "#verkoopargumenten",
                         "text": f"Vetera is hier ruimer dan {winning[0]['count']} concurrent(en). Goed verkoopargument."})
     if total_f and reviewed / total_f < 0.5:
-        actions.append({"type": "kwaliteit", "title": "Laat bevindingen controleren",
-                        "text": f"{total_f - reviewed} van {total_f} bevindingen zijn nog niet door een mens gecontroleerd."})
+        actions.append({"type": "kwaliteit", "title": "Laat bevindingen controleren", "link": "/beoordelen",
+                        "text": f"{total_f - reviewed} van {total_f} bevindingen zijn nog niet door een mens gecontroleerd. "
+                                f"Met ‘Snel beoordelen’ gaat dat met één toets per punt."})
     if not premiums:
-        actions.append({"type": "premie", "title": "Voeg premies toe",
+        actions.append({"type": "premie", "title": "Voeg premies toe", "link": "/premielab",
                         "text": "Er zijn nog geen premies; via de Excel-import kun je ook op prijs vergelijken."})
     return {"level": level, "days": days, "segment": segment, "segments": SEGMENT_LABELS, "vehicle": vehicle,
             "segment_counts": segment_counts(db), "providers": per_provider, "losing": losing, "winning": winning,
@@ -645,3 +646,121 @@ def quiz_board(db: Session, days: int = 90) -> list[dict]:
         x["last"] = r.created_at.isoformat()
     out = [{**x, "pct": round(100 * x["score"] / x["total"]) if x["total"] else 0} for x in rows.values()]
     return sorted(out, key=lambda x: (-x["pct"], -x["rounds"]))
+
+
+# ---------------------------------------------------------------- klantadvies (profiel + genoemde concurrent)
+def client_advice(db: Session, vehicle: str = "auto", build_year: int | None = None, km: int | None = None,
+                  daily: bool = False, driver_age: int | None = None, level: str | None = None,
+                  competitor_id: int | None = None) -> dict:
+    """Eén overzicht voor het gesprek: past Vetera, wat is voor déze klant beter, welke alternatieven zijn reëel."""
+    f = fit(db, vehicle, build_year, km, daily, driver_age, level)
+    res = f["results"]
+    vet = next((r for r in res if r["is_reference"]), None)
+    comp = next((r for r in res if r["provider_id"] == competitor_id), None) if competitor_id else None
+    card = None
+    if competitor_id:
+        try:
+            card = talkcard(db, competitor_id, level, vehicle)
+        except ValueError:
+            card = None
+    # wat is voor deze klant relevant: dagelijks gebruik en kilometers alleen tonen als de klant ze noemt
+    skip = set()
+    if not daily:
+        skip.add("acc_dagelijks_gebruik")
+    if not driver_age:
+        skip.add("acc_min_leeftijd_bestuurder")
+    pick = lambda xs: [x for x in xs if x["key"] not in skip][:6]  # noqa: E731
+    alternatives = [r for r in res if not r["is_reference"] and r["verdict"] in ("past", "let_op")
+                    and r["provider_id"] != competitor_id][:6]
+    return {
+        "input": f["input"], "date": datetime.now().date().isoformat(), "vetera": vet, "competitor": comp,
+        "ready": bool(card and card.get("ready")),
+        "vetera_better": pick(card["vetera_better"]) if card and card.get("ready") else [],
+        "competitor_better": pick(card["competitor_better"]) if card and card.get("ready") else [],
+        "competitor_name": card["provider"]["name"] if card else None,
+        "competitor_logo": card["provider"]["logo"] if card else None,
+        "answers": card.get("answers", [])[:3] if card and card.get("ready") else [],
+        "alternatives": alternatives,
+        "counts": {k: sum(1 for r in res if not r["is_reference"] and r["verdict"] == k)
+                   for k in ("past", "let_op", "onbekend", "past_niet")},
+        "note": "Indicatie op basis van de openbare voorwaarden zoals vastgelegd op de genoemde datum. De verzekeraar "
+                "beslist over acceptatie; ‘onbekend’ betekent niet vastgesteld, niet ‘niet verzekerd’.",
+    }
+
+
+# ---------------------------------------------------------------- wat werkt in gesprekken (win/verlies per argument)
+def update_mention(db: Session, mention_id: int, outcome: str | None, argument: str | None) -> dict:
+    m = db.get(Mention, mention_id)
+    if not m:
+        raise ValueError("Vermelding niet gevonden.")
+    if outcome is not None:
+        m.outcome = outcome if outcome in ("behouden", "verloren", "onbekend") else None
+    if argument is not None:
+        ok = argument in ("prijs", "geen") or db.scalars(select(Feature).where(Feature.key == argument)).first()
+        m.argument = argument if ok else None
+    db.commit()
+    return {"id": m.id, "outcome": m.outcome, "argument": m.argument}
+
+
+def argument_stats(db: Session, days: int = 180) -> list[dict]:
+    """Per gebruikt argument: hoe vaak bleef de klant bij Vetera? Alleen vermeldingen met een bekende afloop."""
+    labels = {f.key: f.label for f in db.scalars(select(Feature))} | {"prijs": "Prijs", "geen": "Geen argument"}
+    since = datetime.now() - timedelta(days=days)
+    rows: dict[str, dict] = {}
+    for m in db.scalars(select(Mention).where(Mention.created_at >= since, Mention.argument.is_not(None),
+                                              Mention.outcome.in_(["behouden", "verloren"]))):
+        r = rows.setdefault(m.argument, {"key": m.argument, "label": labels.get(m.argument, m.argument), "kept": 0, "lost": 0})
+        r["kept" if m.outcome == "behouden" else "lost"] += 1
+    out = [{**r, "total": r["kept"] + r["lost"], "rate": round(100 * r["kept"] / (r["kept"] + r["lost"]))} for r in rows.values()]
+    return sorted(out, key=lambda r: (-r["total"], -r["rate"]))
+
+
+# ---------------------------------------------------------------- gatenjacht
+def propose_gap(db: Session, data: dict) -> dict:
+    """Een adviseur draagt een passage aan voor een leeg vakje. Alleen met een citaat dat letterlijk in het document
+    staat; komt als 'te beoordelen' in Snel beoordelen en telt pas mee na goedkeuring."""
+    from ..models import DocumentVersion
+    from .documents import verify_quote
+    name = (data.get("contributor") or "").strip()[:60]
+    if not name:
+        raise ValueError("Vul je voornaam in.")
+    prod = db.get(Product, int(data.get("product_id") or 0))
+    feat = db.get(Feature, int(data.get("feature_id") or 0))
+    if not prod or not feat:
+        raise ValueError("Product of kenmerk niet gevonden.")
+    if data.get("status") not in KNOWN_STATUSES:
+        raise ValueError("Kies wat er staat.")
+    vid = int(data.get("document_version_id") or 0)
+    quote = (data.get("quote") or "").strip()
+    if not db.get(DocumentVersion, vid) or len(quote) < 8:
+        raise ValueError("Een citaat uit het document is verplicht.")
+    if not verify_quote(db, vid, data.get("page_number"), quote).get("verified"):
+        raise ValueError("Dit citaat staat niet letterlijk in het document. Kopieer de tekst precies.")
+    if db.scalars(select(Finding).where(Finding.product_id == prod.id, Finding.feature_id == feat.id,
+                                        Finding.is_current.is_(True), Finding.coverage_level.is_(None))).first():
+        raise ValueError("Dit kenmerk is al bekend.")
+    f = Finding(product_id=prod.id, feature_id=feat.id, status=data["status"], value_text=(data.get("value_text") or None),
+                quote=quote, quote_verified=True, document_version_id=vid, page_number=data.get("page_number"),
+                article=data.get("article"), origin="adviseur", review_status="te_beoordelen", locked=False,
+                contributor=name, explanation=f"Aangedragen door {name} via de gatenjacht; nog te beoordelen.")
+    db.add(f)
+    db.flush()
+    audit(db, "finding", f.id, "voorstel_adviseur", {"door": name, "kenmerk": feat.key}, actor="adviseur")
+    db.commit()
+    return {"id": f.id}
+
+
+def hunt_board(db: Session, days: int = 90) -> list[dict]:
+    """Punten: 3 per goedgekeurd voorstel, 1 per voorstel dat nog beoordeeld wordt; afgewezen telt niet."""
+    since = datetime.now() - timedelta(days=days)
+    rows: dict[str, dict] = {}
+    for f in db.scalars(select(Finding).where(Finding.contributor.is_not(None), Finding.created_at >= since)):
+        r = rows.setdefault(f.contributor.lower(), {"name": f.contributor, "approved": 0, "pending": 0, "rejected": 0})
+        if f.review_status in ("goedgekeurd", "gecorrigeerd"):
+            r["approved"] += 1
+        elif f.review_status == "afgewezen":
+            r["rejected"] += 1
+        elif f.is_current:
+            r["pending"] += 1
+    out = [{**r, "points": 3 * r["approved"] + r["pending"]} for r in rows.values()]
+    return sorted(out, key=lambda r: -r["points"])

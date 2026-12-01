@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Printer, ShieldCheck, ShieldAlert, Swords, MessageCircleQuestion, TrendingUp, FileText, GitCompare, Calculator, ListChecks, Flag } from "lucide-react";
+import { Printer, ShieldCheck, ShieldAlert, Swords, MessageCircleQuestion, TrendingUp, FileText, GitCompare, Calculator, ListChecks, Flag, AlertTriangle, Pencil } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn, date, pct } from "@/lib/utils";
 import { MODULES, tileStyle } from "@/lib/modules";
@@ -107,6 +107,8 @@ const EV: Record<string, { label: string; icon: any; color: string }> = {
   document: { label: "Document", icon: FileText, color: MODULES.bronnen.color },
   premie: { label: "Premie", icon: Calculator, color: MODULES.premielab.color },
   bevinding: { label: "Bevinding", icon: ListChecks, color: MODULES.voorwaarden.color },
+  mogelijk_gewijzigd: { label: "Mogelijk gewijzigd", icon: AlertTriangle, color: "#e0a800" },
+  correctie: { label: "Correctie", icon: Pencil, color: "#7b5cf0" },
   status: { label: "Status", icon: Flag, color: "#8e8e93" },
 };
 

@@ -40,6 +40,23 @@ def _monitor_tick() -> None:
         db.close()
 
 
+def _backup_tick() -> None:
+    from .routers.system import auto_backup_if_due
+    try:
+        if p := auto_backup_if_due():
+            log.info("Automatische back-up gemaakt: %s", p.name)
+    except Exception:
+        log.exception("Automatische back-up mislukt")
+
+
+async def _backup_loop() -> None:
+    """Wekelijkse automatische back-up (zowel lokaal als online)."""
+    await asyncio.sleep(120)
+    while True:
+        await asyncio.to_thread(_backup_tick)
+        await asyncio.sleep(6 * 3600)
+
+
 async def _monitor_loop() -> None:
     """Online is er geen Windows Taakplanner: de server controleert zelf elk uur of een broncontrole nodig is."""
     await asyncio.sleep(60)
@@ -59,13 +76,15 @@ async def lifespan(_app: FastAPI):
     if s.cloud and not auth.configured():
         log.error("Online modus zonder VETERA_APP_PASSWORD/VETERA_SESSION_SECRET: alle toegang wordt geweigerd.")
     task = asyncio.create_task(_monitor_loop()) if s.auto_monitor else None
+    btask = asyncio.create_task(_backup_loop()) if s.auto_backup else None
     if s.auto_startpack if s.auto_startpack is not None else s.cloud:
         from .services.startpack import maybe_auto_start
         maybe_auto_start()
     log.info("Vetera Intelligence %s gestart (%s); data in %s", __version__, "online" if s.cloud else "lokaal", s.data_dir)
     yield
-    if task:
-        task.cancel()
+    for t in (task, btask):
+        if t:
+            t.cancel()
 
 
 app = FastAPI(title="Vetera Intelligence", version=__version__, lifespan=lifespan,

@@ -248,6 +248,7 @@ class Finding(Base):
     confidence: Mapped[str | None] = mapped_column(String(20))  # hoog|middel|laag
     review_status: Mapped[str] = mapped_column(String(30), default="te_beoordelen")
     locked: Mapped[bool] = mapped_column(Boolean, default=False)  # menselijke correctie
+    contributor: Mapped[str | None] = mapped_column(String(60))  # voornaam bij een voorstel via de gatenjacht
     is_current: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     superseded_by_id: Mapped[int | None] = mapped_column(ForeignKey("findings.id"))
     ai_analysis_id: Mapped[int | None] = mapped_column(ForeignKey("ai_analyses.id", ondelete="SET NULL"))
@@ -567,6 +568,7 @@ class Mention(Base):
     level: Mapped[str | None] = mapped_column(String(30))
     reason: Mapped[str | None] = mapped_column(String(40))  # prijs|dekking|service|overig
     outcome: Mapped[str | None] = mapped_column(String(20))  # behouden|verloren|onbekend
+    argument: Mapped[str | None] = mapped_column(String(80))  # kenmerk-key van het gebruikte argument, of 'prijs'/'geen'
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
 
 

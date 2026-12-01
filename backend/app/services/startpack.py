@@ -317,4 +317,12 @@ def maybe_auto_start() -> int | None:
         db.commit()  # vóór de taak, zodat een herstart hem niet nogmaals uitvoert
     finally:
         db.close()
+    if not reset:  # aanvullen na een update: eerst de huidige toestand veiligstellen
+        from ..routers.system import make_backup
+        try:
+            make_backup("auto")
+        except Exception:  # noqa: BLE001 - zonder back-up niet aanvullen
+            import logging
+            logging.getLogger("vetera.startpack").exception("Back-up vóór aanvullen mislukt; startpakket overgeslagen")
+            return None
     return start_job("startpakket", fetch_all, reset)

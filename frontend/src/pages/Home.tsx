@@ -59,6 +59,20 @@ function AdvisorHome() {
   const provs = useQuery({ queryKey: ["providers", "competitors", "oldtimer", vehicle], queryFn: () => api.get<any[]>("/insights/competitors", { segment: "oldtimer", vehicle }), placeholderData: (p) => p });
   const list = provs.data || [];
   const shown = list.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
+  const searchRef = React.useRef<HTMLInputElement>(null);
+  // Sneltoetsen tijdens een gesprek: letters = zoeken, Enter = eerste treffer, 1/2/3 = auto/motor/bromfiets, Esc = terug
+  React.useEffect(() => {
+    if (mode === "fit") return;
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || t?.closest("input, textarea, select, [role=dialog], [contenteditable=true]")) return;
+      if (["1", "2", "3"].includes(e.key)) { e.preventDefault(); set("v", ["auto", "motor", "bromfiets"][Number(e.key) - 1] === "auto" ? null : ["auto", "motor", "bromfiets"][Number(e.key) - 1]); }
+      else if (e.key === "Escape" && pid) { e.preventDefault(); set("c", null); }
+      else if (/^[a-zA-Z]$/.test(e.key)) { e.preventDefault(); setQ(e.key); searchRef.current?.focus(); }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  });
 
   if (provs.isLoading) return <Loading />;
   if (!list.length) return <StartHint />;
@@ -74,6 +88,7 @@ function AdvisorHome() {
           <div className="text-[13px] font-semibold text-[#00866f]">{mode === "fit" ? "Acceptatiecheck" : "Gesprekshulp"}</div>
           <h1 className="text-[32px] font-extrabold tracking-tightest text-ink">{mode === "fit" ? "Bij wie past deze klant?" : "Welke concurrent noemt de klant?"}</h1>
           <p className="mt-1 text-[14px] text-ink-muted">{mode === "fit" ? "Vul bouwjaar en kilometers in en zie direct wie de klant accepteert, en of Vetera past." : "Eén klik en je ziet waar Vetera beter en slechter is, met de bron erbij."}</p>
+          {mode !== "fit" && <p className="mt-1 hidden text-[12px] text-ink-faint md:block">Sneltoetsen: begin te typen om te zoeken · <kbd className="rounded bg-surface px-1">Enter</kbd> opent · <kbd className="rounded bg-surface px-1">1</kbd><kbd className="ml-0.5 rounded bg-surface px-1">2</kbd><kbd className="ml-0.5 rounded bg-surface px-1">3</kbd> auto/motor/bromfiets · <kbd className="rounded bg-surface px-1">Esc</kbd> terug</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <VehiclePicker value={vehicle} onChange={(v) => set("v", v === "auto" ? null : v)} />
@@ -84,7 +99,11 @@ function AdvisorHome() {
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Typ een naam…" aria-label="Zoek concurrent"
+          <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Typ een naam…" aria-label="Zoek concurrent"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && shown[0]) { set("c", String(shown[0].id)); setQ(""); (e.target as HTMLInputElement).blur(); }
+              if (e.key === "Escape") { setQ(""); (e.target as HTMLInputElement).blur(); }
+            }}
             className="h-11 w-[200px] rounded-[14px] border-0 bg-white pl-9 pr-3 text-[14px] shadow-soft ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]" />
         </div>
         {shown.map((p) => (
@@ -137,7 +156,7 @@ function Point({ item, tone, other, pid }: { item: any; tone: "good" | "bad" | "
         <div className="space-y-2 border-t border-line px-4 py-3 text-[12.5px]">
           {[["Vetera", item.vetera_source], [other, item.other_source]].map(([n, s]: any) => s && (
             <div key={n}>
-              <div className="flex items-center gap-2 font-semibold">{n} <SourceRef versionId={s.version_id} page={s.page} quote={s.quote} />{!s.reviewed && <span className="text-[11px] font-normal text-ink-faint">nog niet gecontroleerd</span>}</div>
+              <div className="flex items-center gap-2 font-semibold">{n} <SourceRef versionId={s.version_id} page={s.page} quote={s.quote} />{s.reviewed ? <span className="flex items-center gap-0.5 text-[11px] font-semibold text-[#00775f]"><CheckCircle2 className="h-3 w-3" />gecontroleerd</span> : <span className="text-[11px] font-normal text-ink-faint">nog niet gecontroleerd</span>}</div>
               {s.quote && <p className="mt-0.5 italic text-ink-muted">“{s.quote}”</p>}
             </div>
           ))}
@@ -169,13 +188,19 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
   const nav = useNavigate();
   const { data, isLoading } = useQuery({ queryKey: ["talkcard", pid, level, vehicle, segment], queryFn: () => api.get(`/insights/talkcard/${pid}`, { level: level || undefined, vehicle: vehicle || undefined, segment }) });
   const [logged, setLogged] = React.useState<string | null>(null);
-  React.useEffect(() => setLogged(null), [pid]);
+  const [mention, setMention] = React.useState<{ id: number; outcome?: string; argument?: string } | null>(null);
+  React.useEffect(() => { setLogged(null); setMention(null); }, [pid]);
+  const follow = async (patch: { outcome?: string; argument?: string }) => {
+    if (!mention) return;
+    try { await api.patch(`/insights/mentions/${mention.id}`, patch); setMention({ ...mention, ...patch }); } catch (e: any) { toast.error(e.message); }
+  };
   if (isLoading || !data) return <Loading />;
   const name = data.provider.name;
   const log = async (reason: string) => {
     try {
       const r = await api.post("/insights/mentions", { provider_id: pid, level: level || null, reason });
       setLogged(reason);
+      setMention({ id: r.id });
       toast.success(`Vastgelegd: ${name} genoemd (${r.count_30d}× in 30 dagen)`);
     } catch (e: any) { toast.error(e.message); }
   };
@@ -239,6 +264,23 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
               </button>
             ))}
           </div>
+          {mention && (
+            <div className="mt-3 space-y-2 rounded-[12px] bg-surface p-3">
+              <div className="text-[12.5px] font-bold">Welk argument gebruikte je?</div>
+              <div className="flex flex-wrap gap-1.5">
+                {[...data.vetera_better.slice(0, 4).map((x: any) => [x.key, x.feature]), ["prijs", "Prijs"], ["geen", "Geen"]].map(([k, l]: any) => (
+                  <Chip key={k} on={mention.argument === k} onClick={() => follow({ argument: k })}>{l}</Chip>
+                ))}
+              </div>
+              <div className="text-[12.5px] font-bold">Hoe liep het af?</div>
+              <div className="flex flex-wrap gap-1.5">
+                {[["behouden", "Klant blijft / kiest Vetera"], ["verloren", "Klant gaat naar " + name], ["onbekend", "Nog niet bekend"]].map(([k, l]) => (
+                  <Chip key={k} on={mention.outcome === k} onClick={() => follow({ outcome: k })}>{l}</Chip>
+                ))}
+              </div>
+              {mention.outcome && mention.argument && <div className="text-[12px] text-[#00775f]">Dank je! De teamleider ziet zo welke argumenten werken.</div>}
+            </div>
+          )}
           <OfferForm pid={pid} name={name} level={level} vehicle={vehicle} />
           <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
             <Button size="sm" variant="primary" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => window.open(`/spiek/${pid}?v=${vehicle}${level ? `&level=${level}` : ""}`, "_blank")}>Spiekbrief</Button>
@@ -249,6 +291,55 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
       </div>
       <p className="text-[12px] text-ink-muted">{data.note} {data.unknown} van {data.total} kenmerken nog onbekend. Klik op een punt voor de bron.</p>
     </div>
+  );
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return <button onClick={onClick} className={cn("h-8 rounded-[9px] px-2.5 text-[12.5px] font-semibold ring-1", on ? "bg-ink text-white ring-ink" : "bg-white text-ink-soft ring-line hover:bg-surface")}>{children}</button>;
+}
+
+function WhatWorksCard() {
+  const { data } = useQuery({ queryKey: ["argument-stats"], queryFn: () => api.get<any[]>("/insights/arguments/stats") });
+  return (
+    <Card className="p-5">
+      <div className="mb-1 text-[15px] font-extrabold">Wat werkt in gesprekken</div>
+      {!data?.length ? <p className="text-[13px] text-ink-muted">Nog geen gesprekken met afloop vastgelegd (laatste 180 dagen). Adviseurs geven na ‘Klant noemde…’ aan welk argument ze gebruikten en hoe het afliep.</p> : (
+        <ul className="mt-2 space-y-2">
+          {data.map((r) => (
+            <li key={r.key} className="grid grid-cols-[150px_1fr_90px] items-center gap-3 text-[13px]">
+              <span className="truncate font-semibold">{r.label}</span>
+              <div className="flex h-3 overflow-hidden rounded-full bg-surface">
+                <div className="bg-[#00a383]" style={{ width: `${r.rate}%` }} />
+                <div className="bg-[#e8544e]/70" style={{ width: `${100 - r.rate}%` }} />
+              </div>
+              <span className="text-right tabular"><b>{r.rate}%</b> <span className="text-ink-muted">behouden · {r.total}×</span></span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data && data.length > 0 && data.reduce((a, r) => a + r.total, 0) < 20 && <p className="mt-3 text-[11.5px] text-ink-faint">Nog weinig gesprekken: lees dit als eerste indicatie.</p>}
+    </Card>
+  );
+}
+
+function HuntBoard() {
+  const { data } = useQuery({ queryKey: ["hunt-board"], queryFn: () => api.get<any[]>("/insights/gaps/board") });
+  return (
+    <Card className="p-5">
+      <div className="mb-1 text-[15px] font-extrabold">Gatenjacht</div>
+      {!data?.length ? <p className="text-[13px] text-ink-muted">Nog geen voorstellen. Adviseurs vullen lege vakjes via Meer → Wat ontbreekt; jij keurt goed bij Snel beoordelen. 3 punten per goedgekeurd voorstel.</p> : (
+        <ol className="mt-2 divide-y divide-line">
+          {data.map((r, k) => (
+            <li key={r.name} className="flex items-center gap-3 py-2 text-[13.5px]">
+              <span className={cn("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-bold", k === 0 ? "bg-[#00a383] text-white" : "bg-surface text-ink-muted")}>{k + 1}</span>
+              <span className="flex-1 font-semibold">{r.name}</span>
+              <span className="text-[12px] text-ink-muted">{r.approved} goedgekeurd{r.pending ? ` · ${r.pending} wacht` : ""}</span>
+              <span className="w-14 text-right font-extrabold tabular">{r.points} pt</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Card>
   );
 }
 
@@ -354,7 +445,7 @@ function ArgumentsCard({ vehicle, level }: { vehicle: string; level: string }) {
   const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); toast.success("Gekopieerd"); } catch { toast.error("Kopiëren lukt niet in deze browser"); } };
   if (!data?.length) return null;
   return (
-    <Card className="p-5">
+    <Card className="p-5" id="verkoopargumenten">
       <div className="mb-1 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-[15px] font-extrabold"><Megaphone className="h-5 w-5 text-[#00a383]" /> Verkoopargumenten</div>
         <Button size="sm" variant="outline" onClick={() => copy(data.map((a) => `• ${a.sentence}`).join("\n"))}>Alles kopiëren</Button>
@@ -477,10 +568,10 @@ function TeamleadHome() {
           <div className="mb-3 flex items-center gap-2 text-[15px] font-extrabold"><Sparkles className="h-5 w-5 text-[#6a4be6]" /> Aanbevolen acties</div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {data.actions.map((a: any, i: number) => (
-              <div key={i} className="rounded-[14px] px-4 py-3" style={{ background: ACTION_BG[a.type] || "rgb(var(--surface))" }}>
-                <div className="text-[14px] font-bold">{a.title}</div>
+              <button key={i} onClick={() => a.link && (a.link.startsWith("#") ? document.getElementById(a.link.slice(1))?.scrollIntoView({ behavior: "smooth" }) : nav(a.link))} disabled={!a.link} className={cn("rounded-[14px] px-4 py-3 text-left", a.link && "transition-transform hover:-translate-y-[1px]")} style={{ background: ACTION_BG[a.type] || "rgb(var(--surface))" }}>
+                <div className="flex items-center gap-1 text-[14px] font-bold">{a.title}{a.link && <ArrowRight className="h-3.5 w-3.5" />}</div>
                 <div className="mt-0.5 text-[13px] text-ink-soft">{a.text}</div>
-              </div>
+              </button>
             ))}
           </div>
         </Card>
@@ -494,8 +585,10 @@ function TeamleadHome() {
       <ChangesCard />
       <ArgumentsCard vehicle={veh} level={level} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <WhatWorksCard />
         <OffersCard vehicle={veh} />
         <QuizBoard />
+        <HuntBoard />
       </div>
 
       <Card className="overflow-hidden">
@@ -563,7 +656,7 @@ function TeamleadHome() {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" icon={<FileText className="h-4 w-4" />} onClick={() => nav("/rapportages")}>Maandrapport voor het teamoverleg</Button>
-        <Button variant="outline" icon={<ShieldCheck className="h-4 w-4" />} onClick={() => nav("/kwaliteit")}>Bevindingen controleren</Button>
+        <Button variant="outline" icon={<ShieldCheck className="h-4 w-4" />} onClick={() => nav("/beoordelen")}>Snel beoordelen</Button>
       </div>
     </div>
   );
