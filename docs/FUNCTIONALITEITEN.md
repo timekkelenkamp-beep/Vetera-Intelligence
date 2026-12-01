@@ -159,3 +159,12 @@ sportwagensite), Univé, Veenstra & de Jong, Kuiper, TVM, GIO, ANWB, Unigarant, 
 (via Rabobank), De Goudse, De Zeeuwse, ZLM, VvAA, Alpina, Avéro Achmea, Porsche Verzekeringen en Hagerty (VK).
 Partijen die gezocht maar niet opgenomen zijn, staan met reden op de pagina (bijv. Footman James: robots.txt).
 Stap 3 laat AI de korte documenten lezen (eerst een kostenraming). ‘Opnieuw beginnen’ wist alles na een back-up.
+
+
+## Voorvergelijking
+De belangrijkste kenmerken (leeftijd, kilometers, dagelijks gebruik, buitenland, evenementen/circuit, taxatie,
+diefstal, pechhulp, eigen risico, verzamelpolis) zijn vooraf uit de officiële verzekeringskaarten, voorwaarden en
+productpagina's gelezen, met letterlijk citaat. Na het ophalen van de documenten neemt de server ze automatisch
+over, maar alleen als het citaat letterlijk in het eigen opgehaalde document staat. Zo is de vergelijking direct
+gevuld zonder AI-kosten. Alles staat op ‘te beoordelen’ (label ‘Voorvergelijking’); handmatige invoer en
+AI-bevindingen worden nooit vervangen. Opnieuw toepassen: Startpakket → API `POST /api/startpack/prefill`.

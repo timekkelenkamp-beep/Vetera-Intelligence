@@ -49,3 +49,10 @@ def analyze(data: dict, db: Session = Depends(get_db)):
     if not plan["items"]:
         raise HTTPException(422, "Alle korte documenten zijn al geanalyseerd.")
     return {"job_id": start_job("vergelijking", svc.analyze_all, [i["version_id"] for i in plan["items"]])}
+
+
+@router.post("/prefill")
+def prefill(db: Session = Depends(get_db)):
+    """Voorvergelijking (opnieuw) toepassen op de opgehaalde documenten; bestaande bevindingen blijven staan."""
+    from ..services.prefill import apply_prefill
+    return apply_prefill(db)

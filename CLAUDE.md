@@ -13,6 +13,11 @@ de backend op http://127.0.0.1:3000.
 ## Harde regels (niet versoepelen)
 - Nooit fictieve premies/voorwaarden in productiedata; seed bevat alleen rubrieken, voorbeeld-rekenprofielen
   (`is_example`) en een lege Vetera-referentie. Synthetische data alleen in tests (tijdelijke datamap).
+  Enige uitzondering: de voorvergelijking (`services/prefill_data.py`, toegepast door `services/prefill.py`), met
+  per regel een officiële document-URL en een letterlijk citaat. De server neemt een regel alleen over als het
+  citaat letterlijk in het zelf opgehaalde document staat (`verify_quote`), overschrijft nooit bestaande bevindingen
+  en zet alles op `te_beoordelen` (origin `voorvergelijking`). Nieuwe regels altijd eerst toetsen tegen echte
+  opgehaalde documenten; nooit iets toevoegen zonder citaat.
 - Ontbrekende passage ≠ niet verzekerd. AI-'uitgesloten' zonder geverifieerd citaat → `menselijke_beoordeling`.
 - `Finding.locked` (menselijke invoer/goedkeuring) nooit overschrijven; nieuwe bevindingen = nieuwe rij, oude
   `is_current=False` + `superseded_by_id`.

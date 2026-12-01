@@ -207,6 +207,13 @@ def fetch_all(db: Session, progress, reset: bool = False) -> dict:
         result["providers"].append(row)
         db.commit()
         gc.collect()
+    progress("Voorvergelijking toepassen…", total, total)
+    from .prefill import apply_prefill
+    try:
+        result["prefill"] = apply_prefill(db)
+    except Exception as exc:  # noqa: BLE001 - het ophalen zelf is dan wel gelukt
+        db.rollback()
+        result["prefill"] = {"error": str(exc)[:300]}
     progress("Klaar", total, total)
     return result
 
@@ -273,7 +280,7 @@ def analyze_all(db: Session, progress, version_ids: list[int] | None = None) -> 
             "cost_eur": round(sum(o.get("cost_eur") or 0 for o in out), 2)}
 
 
-STARTPACK_VERSION = 2
+STARTPACK_VERSION = 3
 
 
 def maybe_auto_start() -> int | None:

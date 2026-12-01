@@ -28,7 +28,47 @@ def _val(f: Finding | None, feat: Feature) -> str:
         return "onbekend"
     if f.status not in KNOWN_STATUSES:
         return FINDING_STATUSES.get(f.status, "onbekend").lower()
-    return _short_value(f, feat) or SHORT.get(f.status) or FINDING_STATUSES.get(f.status, f.status).lower()
+    if feat.value_type == "bedrag" and f.value_number is not None and not f.value_text:
+        return _short_value(f, feat)
+    return (f.value_text or "").strip() or SHORT.get(f.status) or FINDING_STATUSES.get(f.status, f.status).lower()
+
+
+# Getallen die een duidelijke richting hebben: (welke waarde uit de tekst, hoger of lager is ruimer)
+NUMERIC = {"geb_km_beperking": ("max", "hoger"), "acc_min_voertuigleeftijd": ("first", "lager"),
+           "acc_min_leeftijd_bestuurder": ("min", "lager"), "waa_taxatie_geldigheid": ("max", "hoger"),
+           "er_standaard": ("min", "lager")}
+
+
+def _numbers(f: Finding) -> list[float]:
+    import re
+    if f.value_number is not None:
+        return [float(f.value_number)]
+    txt = (f.value_text or "").lower()
+    nums = [float(x.replace(".", "")) for x in re.findall(r"\d{1,3}(?:\.\d{3})+|\d+", txt)]
+    if "geen" in txt and not nums:
+        return [0.0]
+    return nums
+
+
+def _numeric_compare(feat: Feature, r: Finding, o: Finding, oname: str) -> tuple[str, str] | None:
+    rule = NUMERIC.get(feat.key)
+    if not rule:
+        return None
+    rn, on = _numbers(r), _numbers(o)
+    if not rn or not on:
+        return None
+    pick = {"max": max, "min": min, "first": lambda xs: xs[0]}[rule[0]]
+    a, b = pick(rn), pick(on)
+    if a == b:
+        return ("same", "")
+    vetera_better = (a > b) if rule[1] == "hoger" else (a < b)
+    who = "Vetera" if vetera_better else oname
+    return ("referentie_ruimer" if vetera_better else "concurrent_ruimer",
+            f"{who} is ruimer: {feat.label.lower()} {_fmt(a)} tegenover {_fmt(b) if vetera_better else _fmt(a)}.")
+
+
+def _fmt(x: float) -> str:
+    return f"{x:,.0f}".replace(",", ".")
 
 
 def _src(f: Finding | None) -> dict | None:
@@ -62,7 +102,13 @@ def compare_pair(db: Session, ref: Product, other: Product, level: str | None) -
         if not (r and r.status in KNOWN_STATUSES and o and o.status in KNOWN_STATUSES):
             unknown += 1
             continue
-        d = explain_difference(f, r, o, "Vetera", oname)
+        num = _numeric_compare(f, r, o, oname)
+        if num and num[0] == "same":
+            same += 1
+            continue
+        d = {"kind": num[0], "text": num[1]} if num else explain_difference(f, r, o, "Vetera", oname)
+        if d and d["kind"] == "afwijkend" and f.value_type == "status" and r.status == o.status:
+            d = None  # zelfde regeling, alleen anders verwoord
         item = {"feature": f.label, "key": f.key, "core": f.is_core, "category": f.category,
                 "vetera": _val(r, f), "other": _val(o, f), "text": d["text"] if d else None,
                 "vetera_source": _src(r), "other_source": _src(o)}
@@ -233,7 +279,7 @@ def teamlead(db: Session, level: str | None = None, days: int = 90, segment: str
         actions.append({"type": "verkoop", "title": f"Benadruk ‘{winning[0]['feature']}’",
                         "text": f"Vetera is hier ruimer dan {winning[0]['count']} concurrent(en). Goed verkoopargument."})
     if total_f and reviewed / total_f < 0.5:
-        actions.append({"type": "kwaliteit", "title": "Laat AI-bevindingen controleren",
+        actions.append({"type": "kwaliteit", "title": "Laat bevindingen controleren",
                         "text": f"{total_f - reviewed} van {total_f} bevindingen zijn nog niet door een mens gecontroleerd."})
     if not premiums:
         actions.append({"type": "premie", "title": "Voeg premies toe",

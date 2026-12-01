@@ -69,7 +69,7 @@ export function VerifiedMark({ verified }: { verified?: boolean | null }) {
 }
 
 export function OriginBadge({ origin, review }: { origin: string; review?: string }) {
-  const map: Record<string, string> = { handmatig: "Handmatig", ai: "AI", lokaal: "Passagezoeker" };
+  const map: Record<string, string> = { handmatig: "Handmatig", ai: "AI", lokaal: "Passagezoeker", voorvergelijking: "Voorvergelijking" };
   const reviewed = review === "goedgekeurd" || review === "gecorrigeerd";
   return (
     <span className={cn("text-[11px]", reviewed ? "text-positive" : "text-ink-faint")}>

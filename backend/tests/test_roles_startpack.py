@@ -13,7 +13,9 @@ def _diff_setup(client):
     post(cp["id"], "dek_pechhulp", "gedekt")                  # concurrent beter
     post(vp["id"], "geb_km_beperking", "voorwaardelijk", value_text="max. 5.000 km")
     post(cp["id"], "geb_km_beperking", "voorwaardelijk", value_text="max. 7.500 km")   # anders
-    post(cp["id"], "acc_stalling", "gedekt")                  # Vetera onbekend → niet meegeteld
+    post(vp["id"], "acc_stalling", "voorwaardelijk", value_text="afgesloten garage")
+    post(cp["id"], "acc_stalling", "voorwaardelijk", value_text="garage of carport")   # anders
+    post(cp["id"], "dek_storm", "gedekt")                     # Vetera onbekend → niet meegeteld
     return vet, comp, vp, cp
 
 
@@ -22,11 +24,13 @@ def test_talkcard(client):
     r = client.get(f"/api/insights/talkcard/{comp['id']}").json()
     assert r["ready"]
     assert [x["key"] for x in r["vetera_better"]] == ["dek_diefstal"]
-    assert [x["key"] for x in r["competitor_better"]] == ["dek_pechhulp"]
-    assert [x["key"] for x in r["different"]] == ["geb_km_beperking"]
-    assert r["different"][0]["vetera"] == "max. 5.000 km" and r["different"][0]["other"] == "max. 7.500 km"
+    # kilometers: hoger maximum is ruimer
+    assert sorted(x["key"] for x in r["competitor_better"]) == ["dek_pechhulp", "geb_km_beperking"]
+    km = next(x for x in r["competitor_better"] if x["key"] == "geb_km_beperking")
+    assert km["vetera"] == "max. 5.000 km" and km["other"] == "max. 7.500 km"
+    assert [x["key"] for x in r["different"]] == ["acc_stalling"]
     # onbekend bij Vetera wordt nooit als voor- of nadeel gebracht
-    assert all(x["key"] != "acc_stalling" for k in ("vetera_better", "competitor_better", "different") for x in r[k])
+    assert all(x["key"] != "dek_storm" for k in ("vetera_better", "competitor_better", "different") for x in r[k])
     ans = r["answers"][0]
     assert "Testverzekeraar" in ans["claim"] and "diefstal" in ans["answer"].lower()
     assert client.get(f"/api/insights/talkcard/{vet['id']}").status_code == 404
@@ -38,9 +42,9 @@ def test_mentions_and_teamlead(client):
         assert client.post("/api/insights/mentions", json={"provider_id": comp["id"], "reason": reason}).status_code == 200
     t = client.get("/api/insights/teamlead").json()
     row = next(p for p in t["providers"] if p["id"] == comp["id"])
-    assert row["better"] == 1 and row["worse"] == 1 and row["mentions"] == 3
+    assert row["better"] == 1 and row["worse"] == 2 and row["mentions"] == 3
     assert t["mentions_total"] == 3 and t["reasons"][0] == {"reason": "Prijs", "count": 2}
-    assert t["losing"][0]["providers"] == ["Testverzekeraar"]
+    assert t["losing"][0]["providers"] == ["Testverzekeraar"] and len(t["losing"]) == 2
     titles = " ".join(a["title"] for a in t["actions"])
     assert "Testverzekeraar" in titles          # meest genoemd → training
     assert "premies" in titles.lower()          # nog geen premies
