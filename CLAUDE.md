@@ -40,6 +40,10 @@ de backend op http://127.0.0.1:3000.
   geverifieerd citaat, origin `adviseur`, `contributor`). `services/review.py`: Snel beoordelen + twijfeldetectie.
   Back-ups: `routers/system.make_backup(kind)`, `auto_backup_if_due` (wekelijks, `VETERA_AUTO_BACKUP`). Rolkeuze in de
   frontend via `lib/role.ts` (localStorage), startpagina `pages/Home.tsx`.
+- `app/services/weighing.py`: gewichten per kenmerk (`Feature.weight` 1–3, migratie 0012), klanttypes (`PERSONAS`,
+  0 = telt niet mee) en `IMPACT` (klanttaal). `compare_pair` geeft `score` (gewogen), `reliability` en per punt
+  `weight`/`impact`/`hint`. `services/market.py`: klanttypes-ranglijst, marktstandaard (≥3 bekend), verliesanalyse,
+  ontbrekende documenten, trends en `price_check` (frontend `pages/MarketInsight.tsx`, `pages/PriceCheck.tsx`).
 - `app/services/`: documents (PDF, clausules, citaatverificatie, diff), premiums (vergelijkbaarheid), excel_import,
   analysis (matrix, scores, lokale verkoopargumenten/radar), ai_client + ai_tasks (Claude, structured outputs,
   bronvalidatie), monitor, logos, quality, reports.

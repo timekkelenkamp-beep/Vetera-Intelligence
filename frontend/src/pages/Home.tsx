@@ -54,6 +54,8 @@ function AdvisorHome() {
   const level = params.get("level") || "";
   const vehicle = params.get("v") || "auto";
   const mode = params.get("mode") || "";
+  const persona = params.get("k") || "";
+  const personas = useQuery({ queryKey: ["personas-list"], queryFn: () => api.get<any[]>("/insights/personas/list"), staleTime: Infinity });
   const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k); setParams(p, { replace: true }); };
   const [q, setQ] = React.useState("");
   const provs = useQuery({ queryKey: ["providers", "competitors", "oldtimer", vehicle], queryFn: () => api.get<any[]>("/insights/competitors", { segment: "oldtimer", vehicle }), placeholderData: (p) => p });
@@ -115,8 +117,15 @@ function AdvisorHome() {
           </button>
         ))}
       </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[12.5px] font-semibold text-ink-muted">Wat voor klant?</span>
+        {[{ key: "", label: "Iedereen", hint: "Standaardweging" }, ...(personas.data || [])].map((p) => (
+          <button key={p.key} title={p.hint} onClick={() => set("k", p.key || null)}
+            className={cn("h-8 rounded-full px-3 text-[12.5px] font-semibold ring-1 transition-colors", persona === p.key ? "bg-[#7b5cf0] text-white ring-[#7b5cf0]" : "bg-white text-ink-soft ring-line hover:bg-surface")}>{p.label}</button>
+        ))}
+      </div>
       {pid && provs.data && !provs.isFetching && !list.some((p) => p.id === pid) && <Notice tone="neutral">Deze aanbieder verzekert geen {VEH[vehicle].toLowerCase()} als oldtimer.</Notice>}
-      {pid && list.some((p) => p.id === pid) ? <TalkCard pid={pid} level={level} vehicle={vehicle} onVehicle={(v) => set("v", v)} /> : !pid && (
+      {pid && list.some((p) => p.id === pid) ? <TalkCard pid={pid} level={level} vehicle={vehicle} persona={persona} onVehicle={(v) => set("v", v)} /> : !pid && (
         <Card className="p-10 text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e3f7f1] text-[#00866f]"><MessageCircleQuestion className="h-6 w-6" /></div>
           <div className="text-[16px] font-bold">Kies hierboven een concurrent</div>
@@ -145,15 +154,18 @@ function Point({ item, tone, other, pid }: { item: any; tone: "good" | "bad" | "
       <button onClick={() => setOpen((v) => !v)} className="w-full px-4 py-3 text-left">
         <div className="flex items-center gap-2 text-[14.5px] font-bold text-ink">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
-          {item.feature}
+          <span className="flex-1">{item.feature}</span>
+          {item.weight !== undefined && <WeightDots w={item.weight} />}
         </div>
         <div className="mt-1.5 grid grid-cols-2 gap-2 text-[13px]">
           <div><div className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Vetera</div><div className={cn("font-semibold", tone === "good" && "text-[#00775f]")}>{item.vetera}</div></div>
           <div><div className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">{other}</div><div className={cn("font-semibold", tone === "bad" && "text-[#c0332b]")}>{item.other}</div></div>
         </div>
       </button>
+      {item.hint && <div className="mx-4 mb-3 rounded-[10px] bg-[#fff1d9] px-3 py-1.5 text-[12px] text-[#9a6300]">{item.hint}</div>}
       {open && (
         <div className="space-y-2 border-t border-line px-4 py-3 text-[12.5px]">
+          {item.impact && <p className="rounded-[10px] bg-surface px-3 py-2 text-[12.5px] leading-relaxed text-ink-soft"><b>Wat betekent dit?</b> {item.impact}</p>}
           {[["Vetera", item.vetera_source], [other, item.other_source]].map(([n, s]: any) => s && (
             <div key={n}>
               <div className="flex items-center gap-2 font-semibold">{n} <SourceRef versionId={s.version_id} page={s.page} quote={s.quote} />{s.reviewed ? <span className="flex items-center gap-0.5 text-[11px] font-semibold text-[#00775f]"><CheckCircle2 className="h-3 w-3" />gecontroleerd</span> : <span className="text-[11px] font-normal text-ink-faint">nog niet gecontroleerd</span>}</div>
@@ -166,6 +178,28 @@ function Point({ item, tone, other, pid }: { item: any; tone: "good" | "bad" | "
         </div>
       )}
     </li>
+  );
+}
+
+function WeightDots({ w }: { w: number }) {
+  const label = ["telt niet mee", "detail", "normaal", "belangrijk"][w] || "";
+  return (
+    <span className="flex shrink-0 items-center gap-0.5" title={`Gewicht: ${label}`} aria-label={`Gewicht: ${label}`}>
+      {[1, 2, 3].map((i) => <span key={i} className={cn("h-1.5 w-1.5 rounded-full", i <= w ? "bg-ink-soft" : "bg-ink/10")} />)}
+    </span>
+  );
+}
+
+function Reliability({ r }: { r: any }) {
+  if (!r) return null;
+  const tone = r.level === "goed" ? "#00a383" : r.level === "matig" ? "#e0a800" : "#e8544e";
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-6 py-2.5 text-[12px] text-ink-muted">
+      <span className="font-semibold text-ink-soft">Betrouwbaarheid</span>
+      <span className="flex items-center gap-2"><span className="h-1.5 w-28 overflow-hidden rounded-full bg-surface"><span className="block h-1.5 rounded-full" style={{ width: `${r.pct_known}%`, background: tone }} /></span>{r.known} van {r.total} kenmerken bekend</span>
+      <span>{r.reviewed_pct}% door een mens gecontroleerd</span>
+      {r.level === "laag" && <span className="font-semibold text-[#c0332b]">Voorzichtig: weinig gegevens, de score kan nog flink veranderen.</span>}
+    </div>
   );
 }
 
@@ -184,9 +218,9 @@ function Column({ title, icon, items, tone, other, empty, accent, pid }: { title
   );
 }
 
-function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pid: number; level: string; vehicle: string; onVehicle: (v: string) => void; segment?: string }) {
+function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer", persona = "" }: { pid: number; level: string; vehicle: string; onVehicle: (v: string) => void; segment?: string; persona?: string }) {
   const nav = useNavigate();
-  const { data, isLoading } = useQuery({ queryKey: ["talkcard", pid, level, vehicle, segment], queryFn: () => api.get(`/insights/talkcard/${pid}`, { level: level || undefined, vehicle: vehicle || undefined, segment }) });
+  const { data, isLoading } = useQuery({ queryKey: ["talkcard", pid, level, vehicle, segment, persona], queryFn: () => api.get(`/insights/talkcard/${pid}`, { level: level || undefined, vehicle: vehicle || undefined, segment, persona: persona || undefined }), placeholderData: (p) => p });
   const [logged, setLogged] = React.useState<string | null>(null);
   const [mention, setMention] = React.useState<{ id: number; outcome?: string; argument?: string } | null>(null);
   React.useEffect(() => { setLogged(null); setMention(null); }, [pid]);
@@ -226,10 +260,12 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
             <div className="text-[13px] text-ink-muted">{data.product.name}{level ? ` · ${LEVEL_SHORT[level]}` : ""}{data.level_info?.local_name ? ` · bij ${name}: ‘${data.level_info.local_name}’` : ""}</div>
           </div>
           <div className="flex items-center gap-3">
-            <Scoreboard a={data.vetera_better.length} b={data.competitor_better.length} name={name} />
+            <Scoreboard a={data.score?.vetera ?? data.vetera_better.length} b={data.score?.other ?? data.competitor_better.length} name={name}
+              sub={`gewogen punten · ${data.vetera_better.length} beter, ${data.competitor_better.length} slechter`} />
             <Stat2 label="Prijs" value={price.avg_diff_pct == null ? "–" : `${price.avg_diff_pct > 0 ? "+" : ""}${price.avg_diff_pct.toFixed(0)}%`} color="#f2994a" hint={price.avg_diff_pct == null ? "geen premies" : price.avg_diff_pct > 0 ? "duurder" : "goedkoper"} />
           </div>
         </div>
+        <Reliability r={data.reliability} />
         {notOffered && <Notice tone="caution" className="m-4">{name} biedt deze dekking volgens de voorwaarden niet aan.</Notice>}
       </Card>
 
@@ -400,7 +436,7 @@ function CountUp({ to }: { to: number }) {
   return <>{n}</>;
 }
 
-function Scoreboard({ a, b, name }: { a: number; b: number; name: string }) {
+function Scoreboard({ a, b, name, sub }: { a: number; b: number; name: string; sub?: string }) {
   const lead = a > b ? "Vetera voor" : a < b ? `${name} voor` : "Gelijk";
   return (
     <div className="rounded-[16px] bg-ink px-5 py-2.5 text-center text-white shadow-lift">
@@ -410,6 +446,7 @@ function Scoreboard({ a, b, name }: { a: number; b: number; name: string }) {
         <span className="text-[34px] text-[#ff8a80]"><CountUp to={b} /></span>
       </div>
       <div className="mt-1 text-[10.5px] font-semibold uppercase tracking-wider text-white/70">Vetera · {lead} · {name}</div>
+      {sub && <div className="mt-0.5 text-[10px] text-white/50">{sub}</div>}
     </div>
   );
 }
@@ -513,6 +550,27 @@ function StartHint() {
 }
 
 /* ================================================================== Teamleider */
+/** Snelkoppelingen naar de diepere teamleider-inzichten. */
+function InsightLinks() {
+  const nav = useNavigate();
+  const L = [
+    { to: "/marktinzicht?tab=klanttypes", title: "Per klanttype", text: "Toerrijder, rally, verzamelaar …", color: "#2a78d6" },
+    { to: "/marktinzicht?tab=standaard", title: "Marktstandaard", text: "Boven, op of onder de markt", color: "#00a383" },
+    { to: "/marktinzicht?tab=verlies", title: "Waarom verliezen we", text: "Verloren gesprekken naast de voorwaarden", color: "#e8544e" },
+    { to: "/prijscheck", title: "Prijscheck", text: "Halfjaarlijks premies naast dekking", color: "#f2994a" },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {L.map((l) => (
+        <button key={l.to} onClick={() => nav(l.to)} className="group rounded-[16px] bg-white px-4 py-3 text-left shadow-soft ring-1 ring-line transition-all hover:-translate-y-[1px]">
+          <div className="flex items-center gap-1.5 text-[14px] font-bold"><span className="h-2 w-2 rounded-full" style={{ background: l.color }} />{l.title}<ArrowRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" /></div>
+          <div className="mt-0.5 text-[12.5px] text-ink-muted">{l.text}</div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function TeamleadHome() {
   const nav = useNavigate();
   const [level, setLevel] = React.useState("");
@@ -562,6 +620,8 @@ function TeamleadHome() {
         <Tile color="#f2994a" label={`Genoemd in gesprekken (${days} d)`} value={data.mentions_total} />
         <Tile color="#7b5cf0" label="Door mens gecontroleerd" value={`${pct}%`} hint={`${q.reviewed} van ${q.findings} bevindingen`} />
       </div>
+
+      <InsightLinks />
 
       {data.actions.length > 0 && (
         <Card className="p-5">

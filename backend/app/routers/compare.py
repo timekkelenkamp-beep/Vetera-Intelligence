@@ -52,8 +52,10 @@ def create_feature(data: dict, db: Session = Depends(get_db)):
 @router.patch("/features/{fid}")
 def update_feature(fid: int, data: dict, db: Session = Depends(get_db)):
     f = get_or_404(db, Feature, fid, "Kenmerk")
+    if "weight" in data and data["weight"] not in (1, 2, 3):
+        raise HTTPException(422, "Gewicht is 1 (detail), 2 (normaal) of 3 (belangrijk)")
     apply_updates(db, f, data, ["label", "category", "description", "value_type", "scoring_aspect", "keywords",
-                                "active", "sort_order", "is_core"], "feature")
+                                "active", "sort_order", "is_core", "weight"], "feature")
     db.commit()
     return to_dict(f)
 

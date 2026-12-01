@@ -220,6 +220,7 @@ class Feature(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_core: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # in het overzicht
+    weight: Mapped[int] = mapped_column(Integer, default=2, server_default="2")  # 1 detail · 2 normaal · 3 belangrijk
 
 
 class Finding(Base):

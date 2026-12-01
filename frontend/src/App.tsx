@@ -9,6 +9,8 @@ import VeteraProfile from "./pages/VeteraProfile";
 import Gaps from "./pages/Gaps";
 import Quiz from "./pages/Quiz";
 import Review from "./pages/Review";
+import MarketInsight from "./pages/MarketInsight";
+import PriceCheck from "./pages/PriceCheck";
 import Klantadvies from "./pages/Klantadvies";
 import Spiekbrief from "./pages/Spiekbrief";
 import Dashboard from "./pages/Dashboard";
@@ -88,6 +90,8 @@ export default function App() {
               <Route path="/vetera" element={<VeteraProfile />} />
               <Route path="/ontbreekt" element={<Gaps />} />
               <Route path="/quiz" element={<Quiz />} />
+              <Route path="/marktinzicht" element={<MarketInsight />} />
+              <Route path="/prijscheck" element={<PriceCheck />} />
               <Route path="/beoordelen" element={<Review />} />
               <Route path="/onderzoek" element={<Research />} />
               <Route path="/concurrenten" element={<Competitors />} />

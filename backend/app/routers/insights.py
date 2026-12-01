@@ -75,10 +75,10 @@ def overview(product_ids: str, reference: int | None = None, level: str | None =
 # ---------------------------------------------------------------- rollen
 @router.get("/talkcard/{provider_id}")
 def talkcard_(provider_id: int, level: str | None = None, vehicle: str | None = None, segment: str = "oldtimer",
-              db: Session = Depends(get_db)):
+              persona: str | None = None, db: Session = Depends(get_db)):
     from ..services import roles
     try:
-        return roles.talkcard(db, provider_id, level, vehicle, segment)
+        return roles.talkcard(db, provider_id, level, vehicle, segment, persona)
     except ValueError as e:
         raise HTTPException(404, str(e))
 
@@ -220,3 +220,46 @@ def propose_gap(data: dict, db: Session = Depends(get_db)):
 def hunt_board(days: int = 90, db: Session = Depends(get_db)):
     from ..services import roles
     return roles.hunt_board(db, days)
+
+
+# ---------------------------------------------------------------- marktinzichten
+@router.get("/personas")
+def personas(vehicle: str = "auto", level: str | None = None, db: Session = Depends(get_db)):
+    from ..services import market
+    return market.persona_ranking(db, vehicle, level)
+
+
+@router.get("/market-standard")
+def market_standard(vehicle: str = "auto", db: Session = Depends(get_db)):
+    from ..services import market
+    return market.market_standard(db, vehicle)
+
+
+@router.get("/losses")
+def losses(days: int = 365, vehicle: str = "auto", db: Session = Depends(get_db)):
+    from ..services import market
+    return market.loss_analysis(db, days, vehicle)
+
+
+@router.get("/documents/missing")
+def missing_documents(db: Session = Depends(get_db)):
+    from ..services import market
+    return market.missing_documents(db)
+
+
+@router.get("/trends")
+def trends(days: int = 365, db: Session = Depends(get_db)):
+    from ..services import market
+    return market.trends(db, days)
+
+
+@router.get("/personas/list")
+def persona_list():
+    from ..services.weighing import PERSONAS
+    return [{"key": k, "label": v["label"], "hint": v["hint"]} for k, v in PERSONAS.items()]
+
+
+@router.get("/price-check")
+def price_check(profile_id: int, db: Session = Depends(get_db)):
+    from ..services import market
+    return market.price_check(db, profile_id)

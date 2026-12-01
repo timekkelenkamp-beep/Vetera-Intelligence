@@ -251,3 +251,30 @@ Concurrenten → aanbieder → Tijdlijn toont nu ook ‘mogelijk gewijzigd’-me
 Wekelijks en vóór elke update van het startpakket (de laatste 6 automatische blijven bewaard; handmatige altijd).
 Herstellen kan per back-up bij Instellingen → Gegevens (bevestigen met HERSTELLEN; eerst een veiligheidsback-up).
 Uitzetten: `VETERA_AUTO_BACKUP=false`.
+
+## Weging en klanttypes
+- Elk kenmerk heeft een gewicht: belangrijk (3), normaal (2) of detail (1). De teamleider past dit aan in
+  Marktinzicht → Weging. Het scorebord op de gesprekskaart telt gewogen punten ("gewogen punten · X beter, Y slechter").
+- Op de gesprekskaart kies je een klanttype (Toerrijder, Rally- en circuitrijder, Verzamelaar, Youngtimer vaak rijden,
+  Hoge waarde). Dat verschuift de gewichten; wat voor dat type niet telt, blijft zichtbaar maar weegt niet mee.
+- Elk verschil heeft een uitleg ‘Wat betekent dit?’ in klanttaal (algemene uitleg van het begrip, geen bewering over
+  een verzekeraar).
+- Betrouwbaarheidsbalk: hoeveel kenmerken van beide kanten bekend zijn en hoeveel door een mens zijn gecontroleerd.
+- Is bij een getal (bijv. kilometers) alleen de concurrent bekend, dan wijst de kaart naar Vetera-gegevens.
+
+## Marktinzicht (teamleider, Meer → Marktinzicht)
+- **Per klanttype**: per type bij hoeveel concurrenten Vetera (gewogen) sterker is, met de sterke en zwakke punten.
+  Klik een concurrent voor de gesprekskaart met dat klanttype.
+- **Marktstandaard**: wat de meeste Nederlandse aanbieders doen (bij getallen de mediaan), met Vetera boven, op of
+  onder de markt. Pas vanaf 3 bekende aanbieders. ‘Onder de markt’ is een aandachtspunt, geen productbesluit.
+- **Waarom verliezen we**: verloren gesprekken per concurrent met de genoemde reden, gelegd naast wat de voorwaarden
+  aantoonbaar laten zien (bijv. ‘vooral prijs, inhoudelijk niet beter’).
+- **Marktontwikkeling**: wijzigingen in kenmerken door nieuwe documentversies (geen menselijke correcties).
+- **Ontbrekende documenten**: per aanbieder welke verzekeringskaart of polisvoorwaarden ontbreken, met links naar
+  website en uploaden.
+
+## Prijscheck (Meer → Prijscheck)
+- Eens per half jaar per voorbeeldprofiel de jaarpremie overnemen uit de openbare rekenmodule van elke aanbieder.
+  Vastgelegd als ‘proefberekening’. Altijd handmatig: de app vraagt nooit zelf offertes op en schat nooit.
+- Aanbieders die langer dan zes maanden niet zijn nagerekend, zijn gemarkeerd. Via ‘Prijs vs dekking’ ga je naar de
+  positioneringsgrafiek.

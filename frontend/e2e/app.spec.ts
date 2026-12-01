@@ -138,3 +138,17 @@ test("snel beoordelen, klantadvies en back-ups tonen zonder fouten", async ({ pa
   await page.goto("/instellingen");
   expect(errors).toEqual([]);
 });
+
+test("marktinzicht (alle tabbladen) en prijscheck tonen zonder fouten", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/marktinzicht");
+  await expect(page.getByRole("heading", { name: "Marktinzicht" })).toBeVisible();
+  for (const t of ["Marktstandaard", "Waarom verliezen we", "Marktontwikkeling", "Ontbrekende documenten", "Weging"]) {
+    await page.getByRole("tab", { name: t }).click();
+  }
+  await expect(page.getByRole("button", { name: "Belangrijk" }).first()).toBeVisible();
+  await page.goto("/prijscheck");
+  await expect(page.getByRole("heading", { name: "Prijscheck" })).toBeVisible();
+  expect(errors).toEqual([]);
+});

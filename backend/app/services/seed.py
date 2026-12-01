@@ -140,11 +140,13 @@ DEFAULT_WEIGHTS = {"voorwaarden": 40, "premie": 30, "acceptatie": 20, "flexibili
 
 
 def seed_defaults(db: Session) -> None:
+    from .weighing import default_weight
     existing = {f.key for f in db.scalars(select(Feature))}
     for i, (key, cat, label, aspect, vtype, kws) in enumerate(FEATURES):
         if key not in existing:
             db.add(Feature(key=key, category=cat, label=label, scoring_aspect=aspect, value_type=vtype,
-                           keywords=kws, sort_order=i, is_core=key in CORE_FEATURES, active=key not in RETIRED_FEATURES))
+                           keywords=kws, sort_order=i, is_core=key in CORE_FEATURES, active=key not in RETIRED_FEATURES,
+                           weight=default_weight(key)))
     for k, v in DEFAULT_SETTINGS.items():
         if db.get(Setting, k) is None:
             db.add(Setting(key=k, value=v))

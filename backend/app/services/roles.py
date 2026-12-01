@@ -62,9 +62,10 @@ def _numeric_compare(feat: Feature, r: Finding, o: Finding, oname: str) -> tuple
     if a == b:
         return ("same", "")
     vetera_better = (a > b) if rule[1] == "hoger" else (a < b)
+    win, lose = (a, b) if vetera_better else (b, a)
     who = "Vetera" if vetera_better else oname
     return ("referentie_ruimer" if vetera_better else "concurrent_ruimer",
-            f"{who} is ruimer: {feat.label.lower()} {_fmt(a)} tegenover {_fmt(b) if vetera_better else _fmt(a)}.")
+            f"{who} is ruimer: {feat.label.lower()} {_fmt(win)} tegenover {_fmt(lose)}.")
 
 
 def _fmt(x: float) -> str:
@@ -89,9 +90,12 @@ def _main_product(db: Session, prov: Provider, vehicle: str | None, segment: str
     return next((p for p in prods if p.vehicle_category in ("auto", "meerdere")), prods[0] if prods else None)
 
 
-def compare_pair(db: Session, ref: Product, other: Product, level: str | None) -> dict:
-    """Alle aantoonbare verschillen tussen Vetera en één concurrent op één dekkingsniveau."""
+def compare_pair(db: Session, ref: Product, other: Product, level: str | None, persona: str | None = None) -> dict:
+    """Alle aantoonbare verschillen tussen Vetera en één concurrent op één dekkingsniveau, met gewogen score."""
+    from .weighing import IMPACT, WEIGHT_LABELS, weights_for
     feats = db.scalars(select(Feature).where(Feature.active.is_(True)).order_by(Feature.sort_order)).all()
+    weights = weights_for({f.key: f.weight or 2 for f in feats}, persona)
+    reviewed = 0
     fmap = current_findings(db, [ref.id, other.id], level)
     oname = db.get(Provider, other.provider_id).name
     better, worse, different, same = [], [], [], 0
@@ -111,7 +115,14 @@ def compare_pair(db: Session, ref: Product, other: Product, level: str | None) -
         d = {"kind": num[0], "text": num[1]} if num else explain_difference(f, r, o, "Vetera", oname)
         if d and d["kind"] == "afwijkend" and f.value_type == "status" and r.status == o.status:
             d = None  # zelfde regeling, alleen anders verwoord
+        reviewed += sum(1 for x in (r, o) if x.review_status in ("goedgekeurd", "gecorrigeerd"))
+        hint = None
+        if d and d["kind"] not in ("referentie_ruimer", "concurrent_ruimer") and f.key in NUMERIC \
+                and not _numbers(r) and _numbers(o):
+            hint = "Vetera-waarde nog niet als getal bekend: vul aan bij Vetera-gegevens om dit eerlijk te vergelijken."
         item = {"feature": f.label, "key": f.key, "core": f.is_core, "category": f.category,
+                "weight": weights.get(f.key, 2), "weight_label": WEIGHT_LABELS[weights.get(f.key, 2)],
+                "impact": IMPACT.get(f.key), "hint": hint,
                 "vetera": _val(r, f), "other": _val(o, f), "text": d["text"] if d else None,
                 "vetera_source": _src(r), "other_source": _src(o), "other_finding_id": o.id, "vetera_finding_id": r.id}
         if not d:
@@ -122,9 +133,18 @@ def compare_pair(db: Session, ref: Product, other: Product, level: str | None) -
             worse.append(item)
         else:
             different.append(item)
-    key = lambda x: (not x["core"],)  # noqa: E731
+    key = lambda x: (-x["weight"], not x["core"])  # noqa: E731
+    known = len(feats) - unknown
+    score = {"vetera": sum(x["weight"] for x in better), "other": sum(x["weight"] for x in worse)}
+    if persona:  # wat voor dit klanttype niet meetelt, onderaan
+        better.sort(key=lambda x: x["weight"] == 0)
+        worse.sort(key=lambda x: x["weight"] == 0)
     return {"vetera_better": sorted(better, key=key), "competitor_better": sorted(worse, key=key),
-            "different": sorted(different, key=key), "same": same, "unknown": unknown, "total": len(feats)}
+            "different": sorted(different, key=key), "same": same, "unknown": unknown, "total": len(feats),
+            "score": score, "persona": persona,
+            "reliability": {"known": known, "total": len(feats), "pct_known": round(100 * known / len(feats)) if feats else 0,
+                            "reviewed_pct": round(100 * reviewed / (2 * known)) if known else 0,
+                            "level": "goed" if known >= 0.6 * len(feats) else "matig" if known >= 0.35 * len(feats) else "laag"}}
 
 
 def competitors(db: Session, segment: str = "oldtimer", foreign: bool = False, vehicle: str | None = None) -> list[dict]:
@@ -148,7 +168,7 @@ def segment_counts(db: Session) -> dict:
 
 
 def talkcard(db: Session, provider_id: int, level: str | None = None, vehicle: str | None = None,
-             segment: str = "oldtimer") -> dict:
+             segment: str = "oldtimer", persona: str | None = None) -> dict:
     """Gesprekskaart: in één oogopslag voor- en nadelen van Vetera tegenover deze concurrent."""
     prov = db.get(Provider, provider_id)
     if not prov or prov.is_reference:
@@ -166,7 +186,7 @@ def talkcard(db: Session, provider_id: int, level: str | None = None, vehicle: s
                 "message": f"Geen {SEGMENT_LABELS[segment].lower()}product van deze aanbieder (of nog geen Vetera-product) "
                            "vastgelegd. Laad eerst het startpakket."}
     cmap = coverage_map(db, [ref.id, other.id])
-    pair = compare_pair(db, ref, other, level)
+    pair = compare_pair(db, ref, other, level, persona)
     oname = prov.name
     answers = []
     pro = pair["vetera_better"]
