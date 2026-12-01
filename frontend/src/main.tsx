@@ -7,6 +7,9 @@ import App from "./App";
 import { TooltipProvider } from "./components/ui/primitives";
 import { SourceViewerProvider } from "./components/SourceViewer";
 import "./index.css";
+import { applyTheme } from "./lib/theme";
+
+applyTheme();
 
 const qc = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 5_000 } } });
 

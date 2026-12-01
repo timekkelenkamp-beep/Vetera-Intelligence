@@ -209,6 +209,11 @@ def check_source(db: Session, client: httpx.Client, robots: _Robots, src: Source
                     notify(db, "voorwaarden_gewijzigd", f"Nieuwe documentversie: {d.title}",
                            f"{(info.get('diff_summary') or {}).get('aantal_wijzigingen', '?')} wijzigingen gevonden.",
                            f"/documenten/{d.id}", "belangrijk")
+                    try:
+                        from .prefill import recheck_after_new_version
+                        recheck_after_new_version(db, d.id, v.id)
+                    except Exception:  # hercontrole mag de broncontrole nooit laten mislukken
+                        log.exception("Hercontrole citaten mislukt voor document %s", d.id)
                 else:
                     chk.result = "nieuw"
                     notify(db, "beoordeling_nodig", f"Document opgehaald: {d.title}",

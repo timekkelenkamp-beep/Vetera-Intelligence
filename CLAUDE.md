@@ -33,12 +33,16 @@ de backend op http://127.0.0.1:3000.
   verzekeringskaarten.nl, indeling per voertuig/dekking). `startpack.py`: vaste concurrentenlijst, opnieuw beginnen
   (altijd eerst back-up), alles ophalen, AI-vergelijking met kostenraming. Online draait het startpakket eenmalig
   automatisch na een update (`STARTPACK_VERSION`, uit te zetten met `VETERA_AUTO_STARTPACK=false`).
-- `app/services/roles.py`: gesprekskaart (adviseur), vermeldingen en marktbeeld (teamleider). Rolkeuze in de
+- `app/services/roles.py`: gesprekskaart (adviseur), vermeldingen en marktbeeld (teamleider), `fit` (Past deze
+  klant?), `answer` (Ctrl+K), `arguments`, `offer_stats`, `quiz` (afleiders via `_distinct`). Na een nieuwe
+  documentversie roept de monitor `prefill.recheck_after_new_version` aan (alleen meldingen, nooit wijzigen). Rolkeuze in de
   frontend via `lib/role.ts` (localStorage), startpagina `pages/Home.tsx`.
 - `app/services/`: documents (PDF, clausules, citaatverificatie, diff), premiums (vergelijkbaarheid), excel_import,
   analysis (matrix, scores, lokale verkoopargumenten/radar), ai_client + ai_tasks (Claude, structured outputs,
   bronvalidatie), monitor, logos, quality, reports.
 - `frontend/src/components/AiAction.tsx`: twee-staps AI (preview → bevestigen). Gebruik dit voor elke nieuwe AI-actie.
+- Donkere modus: `lib/theme.ts` + `html.dark` in `index.css` (tokens als CSS-variabelen; lichte vlakken via
+  `var(--mix-base)` i.p.v. `white` in color-mix).
 - Kleuren grafieken: `frontend/src/lib/chart.ts` (gevalideerd palet; kleur volgt entiteit).
 
 ## Online (Render)

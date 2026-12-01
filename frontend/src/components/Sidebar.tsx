@@ -14,7 +14,7 @@ function Item({ k, count }: { k: ModuleKey; count?: number }) {
       {({ isActive }) => (
         <div className={cn("relative flex items-center gap-3 rounded-[12px] px-2.5 py-[8px] text-[14px] transition-colors",
           isActive ? "font-semibold text-ink" : "font-medium text-ink-soft hover:bg-surface hover:text-ink")}>
-          {isActive && <motion.div layoutId="nav-active" className="absolute inset-0 rounded-[12px]" style={{ background: `color-mix(in srgb, ${n.color} 12%, white)` }} transition={{ type: "spring", bounce: 0.12, duration: 0.4 }} />}
+          {isActive && <motion.div layoutId="nav-active" className="absolute inset-0 rounded-[12px]" style={{ background: `color-mix(in srgb, ${n.color} 16%, var(--mix-base))` }} transition={{ type: "spring", bounce: 0.12, duration: 0.4 }} />}
           <span className="relative flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] shadow-[0_1px_2px_rgba(0,0,0,0.15)]" style={tileStyle(n.color)}>
             <n.icon className="h-[14px] w-[14px] text-white" strokeWidth={2.3} />
           </span>

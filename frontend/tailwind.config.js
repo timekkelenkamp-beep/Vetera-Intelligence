@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: "class",
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
@@ -9,9 +10,9 @@ export default {
         mono: ['"SF Mono"', 'ui-monospace', '"Cascadia Code"', 'Menlo', 'Consolas', 'monospace'],
       },
       colors: {
-        ink: { DEFAULT: "#1d1b2e", soft: "#3f3c55", muted: "#6b6883", faint: "#8f8ca6" },
-        surface: { DEFAULT: "#f3f2f9", raised: "#ffffff", sunken: "#e8e6f1" },
-        line: { DEFAULT: "rgba(29,27,46,0.08)", strong: "rgba(29,27,46,0.15)" },
+        ink: { DEFAULT: "rgb(var(--ink) / <alpha-value>)", soft: "rgb(var(--ink-soft) / <alpha-value>)", muted: "rgb(var(--ink-muted) / <alpha-value>)", faint: "rgb(var(--ink-faint) / <alpha-value>)" },
+        surface: { DEFAULT: "rgb(var(--surface) / <alpha-value>)", raised: "rgb(var(--surface-raised) / <alpha-value>)", sunken: "rgb(var(--surface-sunken) / <alpha-value>)" },
+        line: { DEFAULT: "var(--line)", strong: "var(--line-strong)" },
         accent: { DEFAULT: "var(--accent)", soft: "var(--accent-soft)", ink: "var(--accent-ink)" },
         positive: { DEFAULT: "#00775f", soft: "#dcf5ec" },
         negative: { DEFAULT: "#c0332b", soft: "#ffe4e2" },

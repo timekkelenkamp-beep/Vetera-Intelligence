@@ -294,7 +294,7 @@ def analyze_all(db: Session, progress, version_ids: list[int] | None = None) -> 
             "cost_eur": round(sum(o.get("cost_eur") or 0 for o in out), 2)}
 
 
-STARTPACK_VERSION = 4
+STARTPACK_VERSION = 5
 
 
 def maybe_auto_start() -> int | None:

@@ -7,6 +7,8 @@ import Home from "./pages/Home";
 import StartPack from "./pages/StartPack";
 import VeteraProfile from "./pages/VeteraProfile";
 import Gaps from "./pages/Gaps";
+import Quiz from "./pages/Quiz";
+import Spiekbrief from "./pages/Spiekbrief";
 import Dashboard from "./pages/Dashboard";
 import Competitors from "./pages/Competitors";
 import CompetitorDetail from "./pages/CompetitorDetail";
@@ -51,12 +53,13 @@ export default function App() {
   if (auth.data?.required && !auth.data?.authenticated) {
     return <Login configured={auth.data.configured} onDone={() => { qc.clear(); auth.refetch(); }} />;
   }
-  const printView = (loc.pathname.startsWith("/rapportages/") && loc.pathname.endsWith("/print")) || /^\/concurrenten\/\d+\/kaart$/.test(loc.pathname);
+  const printView = (loc.pathname.startsWith("/rapportages/") && loc.pathname.endsWith("/print")) || /^\/concurrenten\/\d+\/kaart$/.test(loc.pathname) || loc.pathname.startsWith("/spiek/");
   if (printView) {
     return (
       <Routes>
         <Route path="/rapportages/:id/print" element={<ReportView />} />
         <Route path="/concurrenten/:id/kaart" element={<BattlecardPrint />} />
+        <Route path="/spiek/:id" element={<Spiekbrief />} />
       </Routes>
     );
   }
@@ -81,6 +84,7 @@ export default function App() {
               <Route path="/start" element={<StartPack />} />
               <Route path="/vetera" element={<VeteraProfile />} />
               <Route path="/ontbreekt" element={<Gaps />} />
+              <Route path="/quiz" element={<Quiz />} />
               <Route path="/onderzoek" element={<Research />} />
               <Route path="/concurrenten" element={<Competitors />} />
               <Route path="/concurrenten/:id" element={<CompetitorDetail />} />

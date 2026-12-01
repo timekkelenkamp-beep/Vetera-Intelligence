@@ -139,3 +139,46 @@ def offer_(data: dict, db: Session = Depends(get_db)):
         return roles.offer(db, data)
     except ValueError as e:
         raise HTTPException(422, str(e))
+
+
+@router.get("/fit")
+def fit_(vehicle: str = "auto", build_year: int | None = None, km: int | None = None, daily: bool = False,
+         driver_age: int | None = None, level: str | None = None, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.fit(db, vehicle, build_year, km, daily, driver_age, level)
+
+
+@router.get("/answer")
+def answer_(q: str, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.answer(db, q)
+
+
+@router.get("/arguments")
+def arguments_(vehicle: str | None = "auto", level: str | None = None, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.arguments(db, vehicle or None, level)
+
+
+@router.get("/offers")
+def offers_(vehicle: str | None = None, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.offer_stats(db, vehicle or None)
+
+
+@router.get("/quiz")
+def quiz(vehicle: str = "auto", n: int = 8, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.quiz(db, vehicle, max(3, min(n, 20)))
+
+
+@router.post("/quiz/results")
+def quiz_save(data: dict, db: Session = Depends(get_db)):
+    from ..services import roles
+    return _run(roles.quiz_save, db, data.get("name", ""), int(data.get("score", -1)), int(data.get("total", 0)))
+
+
+@router.get("/quiz/board")
+def quiz_board(days: int = 90, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.quiz_board(db, days)

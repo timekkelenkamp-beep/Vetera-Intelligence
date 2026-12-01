@@ -9,15 +9,48 @@
   --accent-soft: rgba(0, 134, 111, 0.12);
   --accent-ink: #006a58;
   --app-bg: #f3f2f9;
+  --mix-base: white; --mix-ink: black;
+  --ink: 29 27 46; --ink-soft: 63 60 85; --ink-muted: 107 104 131; --ink-faint: 143 140 166;
+  --surface: 243 242 249; --surface-raised: 255 255 255; --surface-sunken: 232 230 241;
+  --line: rgba(29, 27, 46, 0.08); --line-strong: rgba(29, 27, 46, 0.15);
   color-scheme: light;
 }
+
+/* Donkere modus: tokens omdraaien; vaste lichte vlakken (wit en pasteltinten) krijgen een donkere variant. */
+html.dark {
+  --app-bg: #14131d;
+  --mix-base: #262536; --mix-ink: white;
+  --ink: 236 235 245; --ink-soft: 205 203 222; --ink-muted: 160 157 184; --ink-faint: 124 121 148;
+  --surface: 33 32 46; --surface-raised: 37 36 52; --surface-sunken: 26 25 37;
+  --line: rgba(255, 255, 255, 0.08); --line-strong: rgba(255, 255, 255, 0.16);
+  --accent-soft: rgba(38, 214, 172, 0.18);
+  color-scheme: dark;
+}
+html.dark .bg-white { background-color: #252434; }
+html.dark .bg-ink { background-color: #33315a; }
+html.dark .text-ink.bg-white, html.dark .bg-white .text-ink { color: rgb(var(--ink)); }
+html.dark [class*="bg-[#e"], html.dark [class*="bg-[#f0"], html.dark [class*="bg-[#f1"], html.dark [class*="bg-[#f3"],
+html.dark [class*="bg-[#f4"], html.dark [class*="bg-[#f5"], html.dark [class*="bg-[#f6"], html.dark [class*="bg-[#fc"],
+html.dark [class*="bg-[#fd"], html.dark [class*="bg-[#ff"], html.dark [class*="bg-[#d9"] { background-color: rgba(255, 255, 255, 0.06); }
+html.dark [class*="bg-[#e3f7f1]"], html.dark [class*="bg-[#f0fbf8]"], html.dark [class*="bg-[#f1fbf8]"], html.dark [class*="bg-[#d9f5ec]"] { background-color: rgba(38, 214, 172, 0.12); }
+html.dark [class*="bg-[#fff1d9]"], html.dark [class*="bg-[#fdf5e0]"], html.dark [class*="bg-[#fdf5e6]"], html.dark [class*="bg-[#fff4ea]"] { background-color: rgba(242, 153, 74, 0.14); }
+html.dark [class*="bg-[#f4f1ff]"], html.dark [class*="bg-[#f5f2ff]"], html.dark [class*="bg-[#f3efff]"] { background-color: rgba(143, 116, 245, 0.16); }
+html.dark [class*="bg-[#fcefed]"], html.dark [class*="bg-[#f6dcda]"] { background-color: rgba(232, 84, 78, 0.14); }
+html.dark .text-\[\#00775f\], html.dark .text-\[\#00866f\] { color: #4fdcb8; }
+html.dark .text-\[\#c0332b\] { color: #ff8a80; }
+html.dark .text-\[\#9a6300\], html.dark .text-\[\#8a6100\] { color: #f5c26b; }
+html.dark .text-\[\#4b32b8\], html.dark .text-\[\#6a4be6\] { color: #b6a4ff; }
+html.dark .shadow-soft, html.dark .shadow-lift { --tw-shadow-color: rgba(0, 0, 0, 0.4); }
+html.dark input, html.dark textarea, html.dark select { color: rgb(var(--ink)); }
+html.dark .soft-hero { background: linear-gradient(120deg, #1d2b2c 0%, #24213a 100%) !important; }
+html.dark img.logo-img { background: white; border-radius: 6px; padding: 2px 4px; }
 
 @layer base {
   html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
   body { @apply text-ink font-sans text-[14px] leading-[1.5]; background: var(--app-bg); }
   ::selection { background: var(--accent-soft); }
   :focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent); border-radius: 8px; }
-  * { scrollbar-width: thin; scrollbar-color: rgba(0,0,0,0.18) transparent; }
+  * { scrollbar-width: thin; scrollbar-color: rgb(var(--ink) / 0.18) transparent; }
   h1, h2, h3 { letter-spacing: -0.015em; }
 }
 
@@ -31,6 +64,7 @@
   aside, .no-print { display: none !important; }
   main { margin: 0 !important; padding: 0 !important; }
   body { background: white; }
+  html.dark { --app-bg: white; }
   .print-page { box-shadow: none !important; border: none !important; }
 }
 

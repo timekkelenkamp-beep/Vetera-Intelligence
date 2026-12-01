@@ -187,3 +187,31 @@ opgeslagen documenten; jij kiest, kort het citaat zo nodig in en legt vast. Bove
 ## Gesprekskaart: ‘Klopt niet?’ en offertes
 Bij elk punt kan de adviseur melden dat het niet klopt (komt bij Wat ontbreekt). Noemt een klant een premie van de
 concurrent, dan legt de adviseur bedrag, periode en bouwjaar vast (zonder klantgegevens, als niet-publieke offerte).
+
+## Kenmerken opgeschoond
+13 overlappende of (bijna) nooit gepubliceerde kenmerken staan op inactief (migratie 0009); er blijven 29 over.
+Duidelijkere namen: ‘Overwaarde of indexatie’, ‘Eigen schuld (aanrijding) gedekt’, ‘WA-bedragen’. Minimale
+voertuigleeftijd is nu een kernkenmerk.
+
+## Adviseur: Past deze klant? en spiekbrief
+- **Past deze klant?** (Overzicht → Past deze klant?): bouwjaar, kilometers, leeftijd bestuurder en dagelijks
+  gebruik worden getoetst aan de vastgelegde voorwaarden. Uitkomst per aanbieder: past, let op, nog onbekend of
+  past niet. Onbekend blijft onbekend; de verzekeraar beslist over acceptatie.
+- **Spiekbrief** (knop op de gesprekskaart, `/spiek/:id`): één A4 per concurrent om te printen of op de telefoon.
+- **Scorebord** op de gesprekskaart: ‘Vetera 2 – 1 ASR’ met optelanimatie (respecteert ‘minder beweging’).
+- **Direct antwoord in Ctrl+K**: ‘dekt KNAC circuit?’ geeft meteen de vastgelegde regeling met citaat, zonder AI.
+
+## Teamleider: verkoopargumenten, prijsbeeld, wijzigingen, quiz
+- **Verkoopargumenten**: kant-en-klare zinnen waar Vetera bij minstens twee Nederlandse concurrenten aantoonbaar
+  ruimer is, met kopieerknop.
+- **Prijsbeeld uit offertes**: mediaan, laagste en hoogste jaarpremie per aanbieder en dekking uit offertes die
+  adviseurs vastleggen.
+- **Mogelijk gewijzigde voorwaarden**: haalt de broncontrole een nieuwe documentversie op, dan controleert de app
+  of de citaten van de actuele bevindingen er nog letterlijk in staan. Zo niet: melding ‘Mogelijk gewijzigd:
+  {aanbieder} – {kenmerk}’. De bevinding zelf wordt nooit automatisch aangepast.
+- **Quiz ‘Ken je concurrent’** (Meer → Quiz): acht vragen uit de vastgelegde voorwaarden, afleiders van andere
+  aanbieders die duidelijk anders zijn (andere status of andere getallen). Uitslag met alleen een voornaam;
+  scorebord voor de teamleider (laatste 90 dagen).
+
+## Donkere modus
+Knop rechtsboven (maan/zon). Standaard volgt de app de systeeminstelling; de keuze wordt per browser onthouden.

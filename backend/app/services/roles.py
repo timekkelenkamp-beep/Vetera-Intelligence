@@ -394,3 +394,254 @@ def offer(db: Session, data: dict) -> dict:
     audit(db, "premium", o.id, "klantofferte_vastgelegd", {"aanbieder": prov.name, "bedrag": amount})
     db.commit()
     return {"id": o.id, "annual_premium": o.annual_premium}
+
+
+# ---------------------------------------------------------------- past deze klant?
+def _first_num(f: Finding | None, pick=min) -> float | None:
+    if not f or f.status not in KNOWN_STATUSES:
+        return None
+    nums = _numbers(f)
+    return pick(nums) if nums else None
+
+
+def fit(db: Session, vehicle: str = "auto", build_year: int | None = None, km: int | None = None,
+        daily: bool = False, driver_age: int | None = None, level: str | None = None) -> dict:
+    """Welke aanbieders accepteren deze klant volgens hun voorwaarden? Onbekend blijft onbekend."""
+    year = datetime.now().year
+    level = level if level in COVERAGE_LEVELS else None
+    keys = {k: db.scalars(select(Feature).where(Feature.key == k)).first() for k in
+            ("acc_min_voertuigleeftijd", "geb_km_beperking", "acc_dagelijks_gebruik", "acc_min_leeftijd_bestuurder")}
+    provs = db.scalars(select(Provider).where(Provider.status == "actief").order_by(Provider.name)).all()
+    out = []
+    for prov in provs:
+        if (prov.market or "NL") != "NL":
+            continue
+        prod = _vetera_product(db, vehicle) if prov.is_reference else _main_product(db, prov, vehicle, "oldtimer")
+        if not prod or (vehicle and prod.vehicle_category not in (vehicle, "meerdere")):
+            continue
+        fm = current_findings(db, [prod.id], level)
+        get = lambda k: fm.get((prod.id, keys[k].id)) if keys[k] else None  # noqa: E731
+        reasons, warnings, unknown = [], [], []
+        if build_year:
+            age = year - build_year
+            f = get("acc_min_voertuigleeftijd")
+            mn = (_numbers(f) or [None])[0] if f and f.status in KNOWN_STATUSES else None
+            if mn is None:
+                unknown.append("minimale leeftijd voertuig")
+            elif age < mn:
+                reasons.append(f"voertuig moet {mn:.0f} jaar zijn (is {age})")
+        if km:
+            mx = _first_num(get("geb_km_beperking"), max)
+            if mx is None:
+                unknown.append("kilometergrens")
+            elif km > mx:
+                reasons.append(f"maximaal {mx:,.0f} km per jaar".replace(",", "."))
+        if daily:
+            f = get("acc_dagelijks_gebruik")
+            if not f or f.status not in KNOWN_STATUSES:
+                unknown.append("dagelijks gebruik")
+            elif f.status == "uitgesloten":
+                reasons.append("geen dagelijks gebruik")
+            elif f.status == "voorwaardelijk":
+                warnings.append(f"dagelijks gebruik: {f.value_text or 'onder voorwaarden'}")
+        if driver_age:
+            mn = _first_num(get("acc_min_leeftijd_bestuurder"))
+            if mn is not None and driver_age < mn:
+                warnings.append(f"bestuurder jonger dan {mn:.0f}: {get('acc_min_leeftijd_bestuurder').value_text}")
+        verdict = "past_niet" if reasons else ("onbekend" if unknown and not warnings else ("let_op" if warnings else "past"))
+        if not reasons and unknown and warnings:
+            verdict = "let_op"
+        out.append({"provider_id": prov.id, "name": prov.name, "is_reference": prov.is_reference, "product": prod.name,
+                    "logo": f"/api/providers/{prov.id}/logo" if prov.logo_status == "goedgekeurd" else None,
+                    "verdict": verdict, "reasons": reasons, "warnings": warnings, "unknown": unknown})
+    order = {"past": 0, "let_op": 1, "onbekend": 2, "past_niet": 3}
+    out.sort(key=lambda r: (not r["is_reference"], order[r["verdict"]], r["name"]))
+    return {"results": out, "input": {"vehicle": vehicle, "build_year": build_year, "km": km, "daily": daily,
+                                      "driver_age": driver_age, "level": level}}
+
+
+# ---------------------------------------------------------------- direct antwoord (snelzoeken)
+def answer(db: Session, q: str, limit: int = 8) -> list[dict]:
+    """'dekt ASR circuit?' → de vastgelegde regeling met citaat, zonder AI."""
+    import re
+    from .common import normalize_text
+    nq = f" {normalize_text(q)} "
+    if len(nq.strip()) < 3:
+        return []
+    vehicle = "motor" if " motor" in nq else "bromfiets" if re.search(r" brom| scooter", nq) else "auto"
+    provs = [p for p in db.scalars(select(Provider).where(Provider.status == "actief"))
+             if f" {normalize_text(p.name)} " in nq or (len(normalize_text(p.name).split()[0]) > 2 and
+                                                       f" {normalize_text(p.name).split()[0]} " in nq)]
+    feats = []
+    for f in db.scalars(select(Feature).where(Feature.active.is_(True))):
+        words = [normalize_text(f.label)] + [normalize_text(k) for k in (f.keywords or [])]
+        if any(w and len(w) > 3 and w in nq for w in words):
+            feats.append(f)
+    if not feats:
+        return []
+    if not provs:
+        provs = [p for p in db.scalars(select(Provider).where(Provider.status == "actief", Provider.market == "NL"))]
+    out = []
+    for prov in provs:
+        prod = _vetera_product(db, vehicle) if prov.is_reference else _main_product(db, prov, vehicle, "oldtimer")
+        if not prod:
+            continue
+        fm = current_findings(db, [prod.id])
+        for f in feats[:2]:
+            fd = fm.get((prod.id, f.id))
+            if fd and fd.status in KNOWN_STATUSES:
+                out.append({"provider": prov.name, "provider_id": prov.id, "feature": f.label, "value": _val(fd, f),
+                            "status": fd.status, "quote": fd.quote, "version_id": fd.document_version_id,
+                            "page": fd.page_number, "level": fd.coverage_level})
+            elif len(provs) <= 3:
+                out.append({"provider": prov.name, "provider_id": prov.id, "feature": f.label, "value": "nog niet bekend",
+                            "status": None, "quote": None, "version_id": None, "page": None, "level": None})
+    return out[:limit]
+
+
+# ---------------------------------------------------------------- verkoopargumenten en prijsbeeld
+def arguments(db: Session, vehicle: str | None = "auto", level: str | None = None) -> list[dict]:
+    """Punten waar Vetera bij meerdere Nederlandse concurrenten aantoonbaar ruimer is, als kant-en-klare zin."""
+    level = level if level in COVERAGE_LEVELS else None
+    ref = _vetera_product(db, vehicle)
+    if not ref:
+        return []
+    wins: dict[str, dict] = {}
+    total = 0
+    for prov in db.scalars(select(Provider).where(Provider.status == "actief", Provider.is_reference.is_(False))):
+        if (prov.market or "NL") != "NL":
+            continue
+        other = _main_product(db, prov, vehicle, "oldtimer")
+        if not other:
+            continue
+        total += 1
+        for x in compare_pair(db, ref, other, level)["vetera_better"]:
+            w = wins.setdefault(x["key"], {"feature": x["feature"], "vetera": x["vetera"], "providers": [], "examples": []})
+            w["providers"].append(prov.name)
+            w["examples"].append(f"{prov.name}: {x['other']}")
+    out = []
+    min_n = 2 if total >= 4 else 1  # één concurrent is geen verkoopargument
+    for k, w in sorted(wins.items(), key=lambda kv: -len(kv[1]["providers"])):
+        n = len(w["providers"])
+        if n < min_n:
+            continue
+        eg = "; ".join(w["examples"][:3])
+        out.append({"key": k, "feature": w["feature"], "count": n, "total": total, "providers": w["providers"],
+                    "sentence": f"{w['feature']}: bij Vetera {w['vetera']}. Bij {n} van de {total} vergeleken verzekeraars is dat "
+                                f"beperkter ({eg}{'…' if n > 3 else ''})."})
+    return out
+
+
+def offer_stats(db: Session, vehicle: str | None = None) -> list[dict]:
+    """Premies uit offertes van klanten, per aanbieder en dekking (mediaan per jaar)."""
+    from statistics import median
+    from ..models import PremiumObservation
+    q = select(PremiumObservation).where(PremiumObservation.is_actual_quote.is_(True), PremiumObservation.annual_premium.is_not(None))
+    if vehicle:
+        q = q.where(PremiumObservation.vehicle_category.in_([vehicle, None]))
+    groups: dict[tuple, list] = {}
+    names = {p.id: p.name for p in db.scalars(select(Provider))}
+    for o in db.scalars(q):
+        groups.setdefault((o.provider_id, o.coverage_variant or "onbekende dekking"), []).append(o)
+    out = [{"provider_id": pid, "provider": names.get(pid, "?"), "coverage": cov, "count": len(os_),
+            "median": round(median(x.annual_premium for x in os_), 2),
+            "min": min(x.annual_premium for x in os_), "max": max(x.annual_premium for x in os_)}
+           for (pid, cov), os_ in groups.items()]
+    out.sort(key=lambda r: (r["coverage"], r["median"]))
+    return out
+
+
+# ---------------------------------------------------------------- quiz 'Ken je concurrent'
+def _distinct(a: tuple[str, str], b: tuple[str, str]) -> bool:
+    """(waarde, status): pas echt een ander antwoord bij andere getallen, of bij een andere status zonder getallen.
+    Zo komen er geen afleiders als 'nee; andere auto verplicht' naast 'nee, alleen hobbymatig'."""
+    import re
+    from .common import normalize_text
+    na, nb = normalize_text(a[0]), normalize_text(b[0])
+    if not na or not nb or na == nb:
+        return False
+    num = lambda t: {x.replace(".", "") for x in re.findall(r"\d[\d.]*", t)}  # noqa: E731
+    xa, xb = num(a[0]), num(b[0])
+    if xa and xb:
+        return not (xa & xb)
+    return a[1] != b[1]
+
+
+def quiz(db: Session, vehicle: str = "auto", n: int = 8, seed: int | None = None) -> list[dict]:
+    """Vragen uit vastgelegde bevindingen: het juiste antwoord plus afleiders van andere aanbieders."""
+    import random
+    rnd = random.Random(seed)
+    feats = {f.id: f for f in db.scalars(select(Feature).where(Feature.active.is_(True)))}
+    by_feat: dict[int, list[tuple[Provider, Finding]]] = {}
+    for prov in db.scalars(select(Provider).where(Provider.status == "actief")):
+        if (prov.market or "NL") != "NL":
+            continue
+        prod = _main_product(db, prov, vehicle, "oldtimer")
+        if not prod:
+            continue
+        for (_, fid), f in current_findings(db, [prod.id]).items():
+            if fid in feats and f.status in KNOWN_STATUSES and f.status != "menselijke_beoordeling":
+                by_feat.setdefault(fid, []).append((prov, f))
+    pool = []
+    for fid, items in by_feat.items():
+        feat = feats[fid]
+        vals = {}
+        for prov, f in items:
+            vals.setdefault(_val(f, feat), []).append((prov, f))
+        if len(vals) < 2:
+            continue
+        for prov, f in items:
+            right = (_val(f, feat), f.status)
+            wrong = [(v, xs[0][1].status) for v, xs in vals.items() if v != right[0]]
+            rnd.shuffle(wrong)
+            opts = [right]
+            for w in wrong:  # alleen afleiders die duidelijk anders zijn dan het goede antwoord en elkaar
+                if len(opts) < 4 and all(_distinct(w, o) for o in opts):
+                    opts.append(w)
+            if len(opts) < 3:
+                continue
+            options = [o[0] for o in opts]
+            right = right[0]
+            rnd.shuffle(options)
+            pool.append({"provider_id": prov.id, "provider": prov.name, "is_reference": prov.is_reference,
+                         "logo": f"/api/providers/{prov.id}/logo" if prov.logo_status == "goedgekeurd" else None,
+                         "feature": feat.label, "question": f"{feat.label}: wat geldt bij {prov.name}?",
+                         "options": options, "answer": options.index(right), "quote": f.quote, "source": _src(f)})
+    rnd.shuffle(pool)
+    out, seen = [], set()
+    for q in pool:  # spreiding: niet twee keer dezelfde combinatie
+        k = (q["provider"], q["feature"])
+        if k in seen or sum(1 for x in out if x["provider"] == q["provider"]) >= 2 or \
+                sum(1 for x in out if x["feature"] == q["feature"]) >= 2:
+            continue
+        seen.add(k)
+        out.append(q)
+        if len(out) >= n:
+            break
+    return out
+
+
+def quiz_save(db: Session, name: str, score: int, total: int) -> dict:
+    from ..models import QuizResult
+    name = (name or "").strip()[:60]
+    if not name or total <= 0 or not 0 <= score <= total:
+        raise ValueError("Naam, score en aantal vragen zijn verplicht")
+    r = QuizResult(name=name, score=score, total=total)
+    db.add(r)
+    db.commit()
+    return {"id": r.id, "name": r.name, "score": r.score, "total": r.total}
+
+
+def quiz_board(db: Session, days: int = 90) -> list[dict]:
+    from ..models import QuizResult
+    since = datetime.now() - timedelta(days=days)
+    rows: dict[str, dict] = {}
+    for r in db.scalars(select(QuizResult).where(QuizResult.created_at >= since).order_by(QuizResult.created_at)):
+        x = rows.setdefault(r.name.lower(), {"name": r.name, "rounds": 0, "best": 0, "score": 0, "total": 0, "last": None})
+        x["rounds"] += 1
+        x["score"] += r.score
+        x["total"] += r.total
+        x["best"] = max(x["best"], round(100 * r.score / r.total))
+        x["last"] = r.created_at.isoformat()
+    out = [{**x, "pct": round(100 * x["score"] / x["total"]) if x["total"] else 0} for x in rows.values()]
+    return sorted(out, key=lambda x: (-x["pct"], -x["rounds"]))

@@ -111,3 +111,18 @@ test("opzoeken op naam vraagt eerst om bevestiging en werkt niet zonder AI-sleut
   await expect(page.getByText("Wat wordt verstuurd")).toBeVisible();
   await expect(page.getByRole("button", { name: "Versturen en analyseren" })).toBeDisabled();
 });
+
+test("quiz, donkere modus en 'Past deze klant?' werken zonder fouten", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/quiz");
+  await expect(page.getByRole("heading", { name: "Ken je concurrent" })).toBeVisible();
+  await expect(page.getByText(/Nog te weinig gegevens|Vraag 1 van/)).toBeVisible();
+  await page.getByRole("button", { name: "Donkere modus" }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.getByRole("button", { name: "Lichte modus" }).click();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await page.goto("/?mode=fit");
+  await expect(page.getByText("Kilometers per jaar")).toBeVisible();
+  expect(errors).toEqual([]);
+});

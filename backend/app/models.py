@@ -568,3 +568,13 @@ class Mention(Base):
     reason: Mapped[str | None] = mapped_column(String(40))  # prijs|dekking|service|overig
     outcome: Mapped[str | None] = mapped_column(String(20))  # behouden|verloren|onbekend
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+
+
+class QuizResult(Base):
+    """Uitslag van de quiz 'Ken je concurrent' (alleen een zelfgekozen naam, geen andere persoonsgegevens)."""
+    __tablename__ = "quiz_results"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), index=True)
+    score: Mapped[int] = mapped_column(Integer)
+    total: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)

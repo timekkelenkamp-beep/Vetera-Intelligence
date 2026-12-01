@@ -128,7 +128,7 @@ _U, _UP = "https://verzekeringskaarten.nl/unive/oldtimerverzekering.pdf", "https
 UNIVE = [
     F("Univé", _U, "acc_min_voertuigleeftijd", "voorwaardelijk", "die minimaal 25 jaar oud is én gebruikt wordt als oldtimer",
       v="25 jaar"),
-    F("Univé", _U, "acc_dagelijks_gebruik", "uitgesloten", "Maar ook als u de oldtimer dagelijks gebruikt", v="nee"),
+    F("Univé", _U, "acc_dagelijks_gebruik", "uitgesloten", "Er zijn situaties waarin wij niets uitkeren, ook geen aansprakelijkheidsschade. Bijvoorbeeld: als u – of iemand anders – rijdt zonder rijbewijs, met opzet schade veroorzaakt of rijdt onder invloed van alcohol of drugs. Maar ook als u de oldtimer dagelijks gebruikt", v="nee"),
     F("Univé", _UP, "geb_km_beperking", "voorwaardelijk", "Rijd tot 15.000 kilometer per jaar", v="tot 15.000 km"),
     F("Univé", _U, "geb_buitenland", "gedekt", "U bent verzekerd in Europa, Marokko, Tunesië en Turkije",
       v="Europa, Marokko, Tunesië, Turkije"),
@@ -909,4 +909,33 @@ VETERA_3 = [
       e="Polisvoorwaarden VTR 2.2, art. 3.4."),
     F("Vetera", _VTR, "dek_eigen_gebrek", "voorwaardelijk", "Ook als dat komt door een eigen gebrek van het motorrijtuig. Het eigen gebrek zelf is niet gedekt",
       lv=VC, v="gevolgschade wel, herstel gebrek niet", e="Polisvoorwaarden VTR 2.2, art. 3.4."),
+]
+
+# ================================================================ leesronde 3: circuit, buitenland
+_GOP = "https://www.goudse.nl/-/media/files/goudse/voorwaarden/aanvullende-voorwaarden-klassieke-auto-pkav-2601.pdf"
+_ZEP = "https://www.dezeeuwse.nl/-/media/de-zeeuwse-documenten/voorwaarden/aanvullende-voorwaarden-klassieke-auto-dz-pkav-2601.pdf"
+_TVO = "https://www.tvm.nl/sites/default/files/2026-09/Oldtimerverzekering%20OTV01012027.pdf"
+ROUND_3 = [
+    F("ANWB", _NV, "geb_circuit", "uitgesloten", "Het meedoen aan wedstrijden, snelheidsritten of rijden op circuits inclusief de Nürburgring",
+      v="niet verzekerd"),
+    F("Unigarant", _UGV, "geb_circuit", "uitgesloten", "Het meedoen aan wedstrijden, snelheidsritten of rijden op circuits inclusief de Nürburgring",
+      v="niet verzekerd"),
+    F("De Goudse", _GOP, "geb_circuit", "uitgesloten", "die ontstaat tijdens een snelheidswedstrijd, snelheidsproef of het rijden op een circuit",
+      v="niet verzekerd"),
+    F("De Zeeuwse", _ZEP, "geb_circuit", "uitgesloten", "die ontstaat tijdens een snelheidswedstrijd, snelheidsproef of het rijden op een circuit",
+      v="niet verzekerd"),
+    F("TVM", _TVO, "geb_circuit", "uitgesloten", "tijdens het rijden op een circuit, bijvoorbeeld de Nürburgring", v="niet verzekerd"),
+    F("Univé", _UV, "geb_circuit", "uitgesloten", "u buiten Nederland met uw oldtimer op een circuit rijdt", v="niet verzekerd (buiten NL)"),
+    F("ZLM", _Z, "geb_circuit", "uitgesloten", "U bent ook niet verzekerd als u op een racecircuit rijdt", v="niet verzekerd"),
+    F("De Goudse", _GOB, "geb_buitenland", "gedekt", "Je bent verzekerd in de landen die op je Internationale Verzekeringsbewijs staan vermeld",
+      v="groene-kaartlanden"),
+    F("De Zeeuwse", _ZW, "geb_buitenland", "gedekt", "Je bent verzekerd in de landen die op je Internationale Verzekeringsbewijs staan vermeld",
+      v="groene-kaartlanden"),
+    F("KNAC", _KC, "geb_buitenland", "gedekt", "U bent verzekerd in Europa, Israël, Marokko, Tunesië en", v="Europa, Israël, Marokko, Tunesië, Turkije"),
+    F("TVM", _T, "geb_buitenland", "gedekt", "U bent verzekerd in de landen waar uw Internationale Motorrijtuigenverzekeringskaart geldig is",
+      v="groene-kaartlanden"),
+    F("ZLM", "https://www.zlm.nl/oldtimerverzekering/WA", "dek_wa", "gedekt",
+      "Wij vergoeden materiële schade tot maximaal € 2.500.000,- per gebeurtenis. Personenschade vergoeden wij tot maximaal € 6.450.000,- per gebeurtenis",
+      v="€ 2,5 mln zaken, € 6,45 mln personen"),
+    F("VvAA", _VV, "geb_buitenland", "gedekt", "U bent niet verzekerd in de landen die op de groene kaart zijn doorgestreept", v="groene-kaartlanden"),
 ]

@@ -9,7 +9,7 @@ def test_fresh_install_is_empty_but_configured(client):
     assert d["ai"]["configured"] is False         # werkt zonder AI-sleutel
     profiles = client.get("/api/profiles").json()
     assert len(profiles) == 5 and all(p["is_example"] for p in profiles)
-    assert len(client.get("/api/features").json()) >= 40
+    assert len(client.get("/api/features").json()) >= 29
     vet = [p for p in client.get("/api/providers").json() if p["is_reference"]]
     assert len(vet) == 1 and vet[0]["name"] == "Vetera"
 

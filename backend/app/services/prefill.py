@@ -123,3 +123,40 @@ def _apply_one(db, r, prod, feat, v, out, verify_quote):
                    document_version_id=v.id, page_number=vq.get("page_number"), quote=r["q"], quote_verified=True,
                    origin=ORIGIN, confidence="middel", review_status="te_beoordelen"))
     out["created"] += 1
+
+
+def recheck_after_new_version(db: Session, document_id: int, new_version_id: int) -> list[dict]:
+    """Na een nieuwe documentversie: staan de citaten van de actuele bevindingen er nog letterlijk in?
+
+    Bevindingen worden niet aangepast (ook niet vergrendelde); een citaat dat niet meer terug te vinden is,
+    levert een melding 'Mogelijk gewijzigd' op zodat een mens het kan beoordelen."""
+    from .documents import verify_quote
+    from .monitor import notify
+    old_ids = [v.id for v in db.scalars(select(DocumentVersion).where(DocumentVersion.document_id == document_id,
+                                                                       DocumentVersion.id != new_version_id))]
+    if not old_ids:
+        return []
+    changed = []
+    for f in db.scalars(select(Finding).where(Finding.document_version_id.in_(old_ids), Finding.is_current.is_(True),
+                                              Finding.quote.is_not(None))):
+        if verify_quote(db, new_version_id, None, f.quote).get("verified"):
+            continue
+        prod = db.get(Product, f.product_id)
+        prov = db.get(Provider, prod.provider_id) if prod else None
+        feat = db.get(Feature, f.feature_id)
+        changed.append({"finding_id": f.id, "provider_id": prov.id if prov else None,
+                        "provider": prov.name if prov else "?", "feature": feat.label if feat else "?",
+                        "value": f.value_text or f.status})
+    seen = set()
+    for c in changed:
+        key = (c["provider"], c["feature"])
+        if key in seen:
+            continue
+        seen.add(key)
+        notify(db, "voorwaarden_gewijzigd", f"Mogelijk gewijzigd: {c['provider']} – {c['feature']}",
+               f"De passage voor ‘{c['feature']}’ (nu: {c['value']}) staat niet meer letterlijk in de nieuwe versie "
+               f"van de voorwaarden. Controleer of de regel is aangepast.",
+               f"/documenten/{document_id}", "belangrijk")
+    if changed:
+        audit(db, "document", document_id, "citaten_hercontrole", {"niet_gevonden": len(changed)})
+    return changed

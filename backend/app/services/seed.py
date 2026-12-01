@@ -43,15 +43,15 @@ FEATURES: list[tuple[str, str, str, str, str, list[str]]] = [
     ("waa_dagwaarde", "Verzekerde waarde", "Dagwaarde", "waarde", "status", ["dagwaarde", "marktwaarde"]),
     ("waa_taxatie_geldigheid", "Verzekerde waarde", "Geldigheidsduur taxatie", "waarde", "tekst",
      ["geldig", "jaar geldig", "geldigheidsduur", "hertaxatie"]),
-    ("waa_indexatie", "Verzekerde waarde", "Indexatie", "waarde", "status", ["indexatie", "geïndexeerd", "index"]),
+    ("waa_indexatie", "Verzekerde waarde", "Overwaarde of indexatie", "waarde", "status", ["indexatie", "geïndexeerd", "index"]),
     ("waa_waardevermindering", "Verzekerde waarde", "Waardevermindering", "waarde", "status",
      ["waardevermindering", "waardedaling", "afschrijving"]),
     ("waa_totaal_verlies", "Verzekerde waarde", "Totaalverliesregeling", "waarde", "tekst",
      ["total loss", "totaal verlies", "totaalverlies", "technisch totaal", "economisch totaal"]),
     # Dekkingen
-    ("dek_wa", "Dekkingen", "Wettelijke aansprakelijkheid", "dekking", "status", ["aansprakelijkheid", "wam", "wa-"]),
+    ("dek_wa", "Dekkingen", "WA-bedragen", "dekking", "status", ["aansprakelijkheid", "wam", "wa-"]),
     ("dek_beperkt_casco", "Dekkingen", "Beperkt casco", "dekking", "status", ["beperkt casco", "beperkte cascodekking"]),
-    ("dek_volledig_casco", "Dekkingen", "Volledig casco", "dekking", "status", ["volledig casco", "allrisk", "all risk"]),
+    ("dek_volledig_casco", "Dekkingen", "Eigen schuld (aanrijding) gedekt", "dekking", "status", ["volledig casco", "allrisk", "all risk"]),
     ("dek_brand", "Dekkingen", "Brand", "dekking", "status", ["brand", "ontploffing", "zelfontbranding", "kortsluiting"]),
     ("dek_diefstal", "Dekkingen", "Diefstal", "dekking", "status", ["diefstal", "joyriding", "verduistering", "inbraak"]),
     ("dek_ruitbreuk", "Dekkingen", "Ruitbreuk", "dekking", "status", ["ruit", "ruitschade", "glas"]),
@@ -86,7 +86,7 @@ FEATURES: list[tuple[str, str, str, str, str, list[str]]] = [
 ]
 
 # Kernkenmerken voor het overzicht (zelf aan te passen in de app)
-CORE_FEATURES = ["acc_min_leeftijd_bestuurder", "acc_dagelijks_gebruik", "geb_km_beperking", "geb_evenementen",
+CORE_FEATURES = ["acc_min_voertuigleeftijd", "acc_dagelijks_gebruik", "geb_km_beperking", "geb_evenementen",
                  "geb_buitenland", "waa_taxatie", "waa_totaal_verlies", "dek_diefstal", "dek_transport",
                  "dek_pechhulp", "er_standaard", "col_meerdere_voertuigen"]
 
@@ -111,6 +111,13 @@ EXAMPLE_PROFILES = [
 # Startlijst uit de opdracht. Wordt alleen op verzoek geladen, met status 'te_beoordelen'.
 START_LIST = ["GIO", "KNAC", "Kuiper Verzekeringen", "Turien & Co.", "Univé", "ANWB", "Nh1816",
               "Interpolis", "Nationale-Nederlanden"]
+
+# Overlappen met andere kenmerken of worden door (bijna) geen aanbieder gepubliceerd; blijven bewaard maar inactief.
+RETIRED_FEATURES = ["acc_tweede_voertuig", "geb_hobby", "geb_woon_werk", "acc_beperkingen", "waa_waardevermindering",
+                    "dek_beperkt_casco", "col_pakketvoordeel", "col_verschillende_soorten", "col_extra_bestuurders",
+                    "col_verzamelaars", "er_afwijkend", "er_vrijwillig", "er_bijzonder"]
+RELABEL = {"waa_indexatie": "Overwaarde of indexatie", "dek_volledig_casco": "Eigen schuld (aanrijding) gedekt",
+           "dek_wa": "WA-bedragen"}
 
 DEFAULT_SETTINGS = {
     "ai_enabled": True,
@@ -137,7 +144,7 @@ def seed_defaults(db: Session) -> None:
     for i, (key, cat, label, aspect, vtype, kws) in enumerate(FEATURES):
         if key not in existing:
             db.add(Feature(key=key, category=cat, label=label, scoring_aspect=aspect, value_type=vtype,
-                           keywords=kws, sort_order=i, is_core=key in CORE_FEATURES))
+                           keywords=kws, sort_order=i, is_core=key in CORE_FEATURES, active=key not in RETIRED_FEATURES))
     for k, v in DEFAULT_SETTINGS.items():
         if db.get(Setting, k) is None:
             db.add(Setting(key=k, value=v))

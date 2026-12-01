@@ -11,7 +11,7 @@ export function ProviderLogo({ name, logoUrl, size = 36, className, id, isRefere
   if (logoUrl && !failed) {
     return (
       <div className={cn("flex items-center justify-center shrink-0", className)} style={{ width: size * 2.2, height: size }}>
-        <img src={logoUrl} alt={`Logo ${name}`} onError={() => setFailed(true)} className="max-h-full max-w-full object-contain" />
+        <img src={logoUrl} alt={`Logo ${name}`} onError={() => setFailed(true)} className="logo-img max-h-full max-w-full object-contain" />
       </div>
     );
   }
@@ -20,7 +20,7 @@ export function ProviderLogo({ name, logoUrl, size = 36, className, id, isRefere
   return (
     <div
       className={cn("flex items-center justify-center shrink-0 rounded-[10px] bg-surface text-ink-soft font-semibold tracking-tight", className)}
-      style={{ width: size, height: size, fontSize: size * 0.36, ...(c ? { background: `color-mix(in srgb, ${c} 13%, white)`, color: `color-mix(in srgb, ${c} 85%, black)` } : {}) }}
+      style={{ width: size, height: size, fontSize: size * 0.36, ...(c ? { background: `color-mix(in srgb, ${c} 13%, var(--mix-base))`, color: `color-mix(in srgb, ${c} 85%, var(--mix-ink))` } : {}) }}
       aria-label={name}
     >
       {initials(name) || "?"}

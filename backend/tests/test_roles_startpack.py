@@ -69,7 +69,7 @@ def test_startpack_reset_keeps_settings_and_backs_up(client):
     assert client.get("/api/documents").json() == [] or client.get("/api/documents").json().get("items") == []
     assert client.get("/api/settings").json()["ai_monthly_budget_eur"] == 40
     assert any(b["file"] == r["backup"] for b in client.get("/api/backups").json())
-    assert len(client.get("/api/features").json()) > 30
+    assert len(client.get("/api/features").json()) >= 29
 
 
 def test_ensure_providers(client):

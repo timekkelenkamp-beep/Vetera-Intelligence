@@ -2,7 +2,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Building2, Package, FileText, ListChecks, Quote, Lightbulb, Calculator, CornerDownLeft, Sparkles, type LucideIcon } from "lucide-react";
+import { CheckCircle2, Search, Building2, Package, FileText, ListChecks, Quote, Lightbulb, Calculator, CornerDownLeft, Sparkles, type LucideIcon } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { MODULES, NAV_ORDER, tileStyle } from "@/lib/modules";
@@ -29,6 +29,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const [idx, setIdx] = React.useState(0);
   const dq = useDebounced(q, 150);
   const { data, isFetching } = useQuery({ queryKey: ["quicksearch", dq], queryFn: () => api.get<any[]>("/insights/quicksearch", { q: dq }), enabled: open && dq.length > 1 });
+  const ans = useQuery({ queryKey: ["answer", dq], queryFn: () => api.get<any[]>("/insights/answer", { q: dq }), enabled: open && dq.length > 3 });
   React.useEffect(() => { if (open) { setQ(""); setIdx(0); } }, [open]);
   React.useEffect(() => setIdx(0), [dq, data]);
 
@@ -36,6 +37,11 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const items: Item[] = React.useMemo(() => {
     const out: Item[] = [];
     const ql = q.toLowerCase().trim();
+    (ans.data || []).forEach((a, i) => {
+      out.push({ key: `a${i}`, title: `${a.provider}: ${a.value}`, subtitle: `${a.feature}${a.quote ? ` · “${a.quote.slice(0, 90)}${a.quote.length > 90 ? "…" : ""}”` : ""}`,
+        icon: CheckCircle2, color: a.status ? "#00a383" : "#8f8ca6", group: "Antwoord",
+        run: go(() => (a.version_id ? viewer.open({ versionId: a.version_id, page: a.page || 1, quote: a.quote || undefined }) : nav(`/?c=${a.provider_id}`))) });
+    });
     NAV_ORDER.filter((k) => !ql || MODULES[k].label.toLowerCase().includes(ql)).forEach((k) => {
       const m = MODULES[k];
       out.push({ key: `nav-${k}`, title: m.label, icon: m.icon, color: m.color, group: "Ga naar", run: go(() => nav(m.to)) });
@@ -49,7 +55,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       });
     });
     return out;
-  }, [q, data]); // eslint-disable-line
+  }, [q, data, ans.data]); // eslint-disable-line
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setIdx((i) => Math.min(items.length - 1, i + 1)); }

@@ -3,13 +3,15 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ThumbsUp, ThumbsDown, ArrowLeftRight, MessageCircleQuestion, Megaphone, ArrowRight, Rocket, FileText,
-  TrendingDown, TrendingUp, ShieldCheck, Sparkles, CheckCircle2, Search, ExternalLink } from "lucide-react";
+  TrendingDown, TrendingUp, ShieldCheck, Sparkles, CheckCircle2, Search, ExternalLink, Bell } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn, relative } from "@/lib/utils";
 import { COVERAGE_LEVELS } from "@/lib/labels";
 import { useRole } from "@/lib/role";
 import { VehicleIcon, VEHICLE_LABEL } from "@/components/VehicleIcon";
 import { ProviderLogo, SourceRef } from "@/components/common";
+import { FitCheck } from "@/components/FitCheck";
+import { QuizBoard } from "@/pages/Quiz";
 import { Button, Card, EmptyState, Loading, Notice } from "@/components/ui/primitives";
 
 const LEVEL_SHORT: Record<string, string> = { "": "Alle dekkingen", ...Object.fromEntries(COVERAGE_LEVELS.map((l) => [l.key, l.short])) };
@@ -51,6 +53,7 @@ function AdvisorHome() {
   const pid = Number(params.get("c")) || null;
   const level = params.get("level") || "";
   const vehicle = params.get("v") || "auto";
+  const mode = params.get("mode") || "";
   const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k); setParams(p, { replace: true }); };
   const [q, setQ] = React.useState("");
   const provs = useQuery({ queryKey: ["providers", "competitors", "oldtimer", vehicle], queryFn: () => api.get<any[]>("/insights/competitors", { segment: "oldtimer", vehicle }), placeholderData: (p) => p });
@@ -61,17 +64,23 @@ function AdvisorHome() {
   if (!list.length) return <StartHint />;
   return (
     <div className="space-y-6">
+      <div className="inline-flex gap-1 rounded-[14px] bg-white p-1 shadow-soft ring-1 ring-line">
+        {[["", "Gesprekshulp"], ["fit", "Past deze klant?"]].map(([k, l]) => (
+          <button key={k} onClick={() => set("mode", k || null)} className={cn("h-9 rounded-[10px] px-4 text-[13.5px] font-bold", mode === k ? "bg-[#00866f] text-white" : "text-ink-muted hover:text-ink")}>{l}</button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="text-[13px] font-semibold text-[#00866f]">Gesprekshulp</div>
-          <h1 className="text-[32px] font-extrabold tracking-tightest text-ink">Welke concurrent noemt de klant?</h1>
-          <p className="mt-1 text-[14px] text-ink-muted">Eén klik en je ziet waar Vetera beter en slechter is, met de bron erbij.</p>
+          <div className="text-[13px] font-semibold text-[#00866f]">{mode === "fit" ? "Acceptatiecheck" : "Gesprekshulp"}</div>
+          <h1 className="text-[32px] font-extrabold tracking-tightest text-ink">{mode === "fit" ? "Bij wie past deze klant?" : "Welke concurrent noemt de klant?"}</h1>
+          <p className="mt-1 text-[14px] text-ink-muted">{mode === "fit" ? "Vul bouwjaar en kilometers in en zie direct wie de klant accepteert, en of Vetera past." : "Eén klik en je ziet waar Vetera beter en slechter is, met de bron erbij."}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <VehiclePicker value={vehicle} onChange={(v) => set("v", v === "auto" ? null : v)} />
           <LevelPicker value={level} onChange={(v) => set("level", v || null)} />
         </div>
       </div>
+      {mode === "fit" ? <FitCheck vehicle={vehicle} level={level} onOpen={(id) => { const p = new URLSearchParams(params); p.delete("mode"); p.set("c", String(id)); setParams(p); }} /> : <>
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
@@ -95,6 +104,7 @@ function AdvisorHome() {
           <p className="mt-1 text-[13.5px] text-ink-muted">Tip: met Ctrl+K kun je overal snel zoeken.</p>
         </Card>
       )}
+      </>}
     </div>
   );
 }
@@ -142,7 +152,7 @@ function Point({ item, tone, other, pid }: { item: any; tone: "good" | "bad" | "
 
 function Column({ title, icon, items, tone, other, empty, accent, pid }: { title: string; icon: React.ReactNode; items: any[]; tone: "good" | "bad" | "diff"; other: string; empty: string; accent: string; pid: number }) {
   return (
-    <div className="rounded-[22px] p-4" style={{ background: `color-mix(in srgb, ${accent} 9%, white)` }}>
+    <div className="rounded-[22px] p-4" style={{ background: `color-mix(in srgb, ${accent} 9%, var(--mix-base))` }}>
       <div className="mb-3 flex items-center gap-2.5 px-1">
         <span className="flex h-8 w-8 items-center justify-center rounded-[10px] text-white" style={{ background: accent }}>{icon}</span>
         <span className="text-[15px] font-extrabold text-ink">{title}</span>
@@ -177,7 +187,7 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
     <div className="space-y-5">
       {empty && <NotYetCompared />}
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center gap-4 px-6 py-5" style={{ background: "linear-gradient(120deg,#f0fbf8 0%,#f4f1ff 100%)" }}>
+        <div className="soft-hero flex flex-wrap items-center gap-4 px-6 py-5" style={{ background: "linear-gradient(120deg,#f0fbf8 0%,#f4f1ff 100%)" }}>
           <ProviderLogo name={name} logoUrl={data.provider.logo} size={52} id={pid} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 text-[22px] font-extrabold tracking-tight">Vetera vs {name}{data.market !== "NL" && <span className="rounded-md bg-white px-1.5 text-[12px] font-bold text-ink-muted ring-1 ring-line">{data.market}</span>}</div>
@@ -190,9 +200,8 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
             )}
             <div className="text-[13px] text-ink-muted">{data.product.name}{level ? ` · ${LEVEL_SHORT[level]}` : ""}{data.level_info?.local_name ? ` · bij ${name}: ‘${data.level_info.local_name}’` : ""}</div>
           </div>
-          <div className="flex gap-2">
-            <Stat2 label="Vetera beter" value={data.vetera_better.length} color="#00866f" />
-            <Stat2 label={`${name} beter`} value={data.competitor_better.length} color="#d9443c" />
+          <div className="flex items-center gap-3">
+            <Scoreboard a={data.vetera_better.length} b={data.competitor_better.length} name={name} />
             <Stat2 label="Prijs" value={price.avg_diff_pct == null ? "–" : `${price.avg_diff_pct > 0 ? "+" : ""}${price.avg_diff_pct.toFixed(0)}%`} color="#f2994a" hint={price.avg_diff_pct == null ? "geen premies" : price.avg_diff_pct > 0 ? "duurder" : "goedkoper"} />
           </div>
         </div>
@@ -232,7 +241,8 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
           </div>
           <OfferForm pid={pid} name={name} level={level} vehicle={vehicle} />
           <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
-            <Button size="sm" variant="outline" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => nav(`/concurrenten/${pid}`)}>Alles over {name}</Button>
+            <Button size="sm" variant="primary" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => window.open(`/spiek/${pid}?v=${vehicle}${level ? `&level=${level}` : ""}`, "_blank")}>Spiekbrief</Button>
+            <Button size="sm" variant="outline" onClick={() => nav(`/concurrenten/${pid}`)}>Alles over {name}</Button>
             {data.provider.website && <a href={data.provider.website} target="_blank" rel="noreferrer"><Button size="sm" variant="ghost" icon={<ExternalLink className="h-3.5 w-3.5" />}>Website</Button></a>}
           </div>
         </Card>
@@ -287,6 +297,106 @@ function NotYetCompared() {
   );
 }
 
+function CountUp({ to }: { to: number }) {
+  const [n, setN] = React.useState(0);
+  React.useEffect(() => {
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || to === 0) { setN(to); return; }
+    let i = 0;
+    const t = setInterval(() => { i += 1; setN(i); if (i >= to) clearInterval(t); }, Math.max(40, 500 / to));
+    return () => clearInterval(t);
+  }, [to]);
+  return <>{n}</>;
+}
+
+function Scoreboard({ a, b, name }: { a: number; b: number; name: string }) {
+  const lead = a > b ? "Vetera voor" : a < b ? `${name} voor` : "Gelijk";
+  return (
+    <div className="rounded-[16px] bg-ink px-5 py-2.5 text-center text-white shadow-lift">
+      <div className="flex items-baseline justify-center gap-3 font-extrabold tabular leading-none">
+        <span className="text-[34px] text-[#5fe0bf]"><CountUp to={a} /></span>
+        <span className="text-[20px] text-white/40">–</span>
+        <span className="text-[34px] text-[#ff8a80]"><CountUp to={b} /></span>
+      </div>
+      <div className="mt-1 text-[10.5px] font-semibold uppercase tracking-wider text-white/70">Vetera · {lead} · {name}</div>
+    </div>
+  );
+}
+
+function ChangesCard() {
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ["changes"], queryFn: () => api.get<any[]>("/notifications", { type: "voorwaarden_gewijzigd", status: "open" }) });
+  const items = (data || []).filter((n) => n.title.startsWith("Mogelijk gewijzigd")).slice(0, 6);
+  if (!items.length) return null;
+  const done = async (id: number) => { await api.patch(`/notifications/${id}`, { status: "gearchiveerd" }); qc.invalidateQueries({ queryKey: ["changes"] }); };
+  return (
+    <Card className="p-5 ring-2 ring-[#e8544e]/40">
+      <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Bell className="h-5 w-5 text-[#e8544e]" /> Mogelijk gewijzigde voorwaarden</div>
+      <p className="mb-3 text-[12.5px] text-ink-muted">Bij een nieuwe documentversie staat de passage niet meer letterlijk in de tekst. Controleer of de regel is aangepast; de vastgelegde waarde blijft staan tot iemand hem wijzigt.</p>
+      <ul className="divide-y divide-line">
+        {items.map((n) => (
+          <li key={n.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
+            <span className="min-w-0"><b>{n.title.replace("Mogelijk gewijzigd: ", "")}</b> <span className="text-ink-muted">· {relative(n.created_at)}</span></span>
+            <span className="flex shrink-0 gap-1">
+              <Button size="sm" variant="ghost" onClick={() => n.link && nav(n.link)}>Bekijken <ArrowRight className="h-3.5 w-3.5" /></Button>
+              <Button size="sm" variant="ghost" onClick={() => done(n.id)}>Gecontroleerd</Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function ArgumentsCard({ vehicle, level }: { vehicle: string; level: string }) {
+  const { data } = useQuery({ queryKey: ["arguments", vehicle, level], queryFn: () => api.get<any[]>("/insights/arguments", { vehicle, level: level || undefined }) });
+  const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); toast.success("Gekopieerd"); } catch { toast.error("Kopiëren lukt niet in deze browser"); } };
+  if (!data?.length) return null;
+  return (
+    <Card className="p-5">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-[15px] font-extrabold"><Megaphone className="h-5 w-5 text-[#00a383]" /> Verkoopargumenten</div>
+        <Button size="sm" variant="outline" onClick={() => copy(data.map((a) => `• ${a.sentence}`).join("\n"))}>Alles kopiëren</Button>
+      </div>
+      <p className="mb-3 text-[12.5px] text-ink-muted">Waar Vetera aantoonbaar ruimer is, klaar voor website, folder of training.</p>
+      <ul className="space-y-2">
+        {data.slice(0, 6).map((a) => (
+          <li key={a.key} className="flex items-start gap-3 rounded-[14px] bg-[#f0fbf8] px-4 py-3">
+            <span className="mt-0.5 rounded-full bg-[#00a383] px-2 text-[11px] font-bold leading-[18px] text-white tabular">{a.count}/{a.total}</span>
+            <span className="flex-1 text-[13.5px] leading-relaxed">{a.sentence}</span>
+            <button onClick={() => copy(a.sentence)} className="text-[12px] font-semibold text-[#00775f] hover:underline">Kopieer</button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function OffersCard({ vehicle }: { vehicle: string }) {
+  const { data } = useQuery({ queryKey: ["offers", vehicle], queryFn: () => api.get<any[]>("/insights/offers", { vehicle }) });
+  const max = Math.max(1, ...(data || []).map((o) => o.max));
+  return (
+    <Card className="p-5">
+      <div className="mb-1 text-[15px] font-extrabold">Prijsbeeld uit offertes van klanten</div>
+      {!data?.length ? <p className="text-[13px] text-ink-muted">Nog geen offertes. Adviseurs leggen ze vast op de gesprekskaart (‘Offerte van de klant’); hier verschijnt dan per aanbieder en dekking de mediane jaarpremie.</p> : (
+        <ul className="mt-3 space-y-2">
+          {data.map((o, i) => (
+            <li key={i} className="grid grid-cols-[160px_1fr_110px] items-center gap-3 text-[13px]">
+              <span className="truncate font-semibold">{o.provider} <span className="font-normal text-ink-muted">· {o.coverage}</span></span>
+              <div className="relative h-3 rounded-full bg-surface">
+                <div className="absolute h-3 rounded-full bg-[#f2994a]/30" style={{ left: `${(o.min / max) * 100}%`, width: `${Math.max(2, ((o.max - o.min) / max) * 100)}%` }} />
+                <div className="absolute top-[-2px] h-4 w-1.5 rounded bg-[#f2994a]" style={{ left: `${(o.median / max) * 100}%` }} />
+              </div>
+              <span className="text-right tabular font-semibold">€ {o.median.toLocaleString("nl-NL")} <span className="font-normal text-ink-muted">({o.count}×)</span></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 function Stat2({ label, value, color, hint }: { label: string; value: React.ReactNode; color: string; hint?: string }) {
   return (
     <div className="min-w-[96px] rounded-[14px] bg-white px-3.5 py-2 shadow-soft ring-1 ring-line">
@@ -301,7 +411,7 @@ function StartHint() {
   const nav = useNavigate();
   return (
     <Card className="overflow-hidden">
-      <div className="px-8 py-12 text-center" style={{ background: "linear-gradient(135deg,#e6faf4 0%,#efeaff 60%,#fff2e6 100%)" }}>
+      <div className="soft-hero px-8 py-12 text-center" style={{ background: "linear-gradient(135deg,#e6faf4 0%,#efeaff 60%,#fff2e6 100%)" }}>
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#00866f] shadow-soft"><Rocket className="h-7 w-7" /></div>
         <h1 className="text-[26px] font-extrabold">Nog geen concurrenten</h1>
         <p className="mx-auto mt-2 max-w-lg text-[14px] text-ink-muted">Met het startpakket worden Vetera en de belangrijkste concurrenten klaargezet en worden hun actuele voorwaarden van de eigen websites opgehaald.</p>
@@ -367,7 +477,7 @@ function TeamleadHome() {
           <div className="mb-3 flex items-center gap-2 text-[15px] font-extrabold"><Sparkles className="h-5 w-5 text-[#6a4be6]" /> Aanbevolen acties</div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {data.actions.map((a: any, i: number) => (
-              <div key={i} className="rounded-[14px] px-4 py-3" style={{ background: ACTION_BG[a.type] || "#f3f2f9" }}>
+              <div key={i} className="rounded-[14px] px-4 py-3" style={{ background: ACTION_BG[a.type] || "rgb(var(--surface))" }}>
                 <div className="text-[14px] font-bold">{a.title}</div>
                 <div className="mt-0.5 text-[13px] text-ink-soft">{a.text}</div>
               </div>
@@ -379,6 +489,13 @@ function TeamleadHome() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <RankCard title="Waar verliezen we" icon={<TrendingDown className="h-5 w-5 text-[#e8544e]" />} items={data.losing} color="#e8544e" total={data.providers.length} empty="Nog geen punten gevonden waar concurrenten aantoonbaar ruimer zijn." />
         <RankCard title="Waar winnen we" icon={<TrendingUp className="h-5 w-5 text-[#00a383]" />} items={data.winning} color="#00a383" total={data.providers.length} empty="Nog geen punten gevonden waar Vetera aantoonbaar ruimer is." />
+      </div>
+
+      <ChangesCard />
+      <ArgumentsCard vehicle={veh} level={level} />
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <OffersCard vehicle={veh} />
+        <QuizBoard />
       </div>
 
       <Card className="overflow-hidden">
@@ -454,7 +571,7 @@ function TeamleadHome() {
 
 const SEG_NAME: Record<string, string> = { oldtimer: "oldtimer", youngtimer: "youngtimer", sportauto: "sportauto" };
 
-const ACTION_BG: Record<string, string> = { product: "#ffeceb", training: "#fff2e3", verkoop: "#e3f7f1", kwaliteit: "#efeaff", premie: "#e7f0fc" };
+const ACTION_BG: Record<string, string> = Object.fromEntries(Object.entries({ product: "#e8544e", training: "#f2994a", verkoop: "#00a383", kwaliteit: "#7b5cf0", premie: "#2a78d6" }).map(([k, c]) => [k, `color-mix(in srgb, ${c} 11%, var(--mix-base))`]));
 
 function Tile({ color, label, value, hint }: { color: string; label: string; value: React.ReactNode; hint?: string }) {
   return (
