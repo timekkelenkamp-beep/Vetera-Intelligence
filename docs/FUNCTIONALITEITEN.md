@@ -168,3 +168,22 @@ productpagina's gelezen, met letterlijk citaat. Na het ophalen van de documenten
 over, maar alleen als het citaat letterlijk in het eigen opgehaalde document staat. Zo is de vergelijking direct
 gevuld zonder AI-kosten. Alles staat op ‘te beoordelen’ (label ‘Voorvergelijking’); handmatige invoer en
 AI-bevindingen worden nooit vervangen. Opnieuw toepassen: Startpakket → API `POST /api/startpack/prefill`.
+
+
+## Auto, motor en bromfiets
+Bovenaan de startpagina's, bij Vergelijken en bij Wat ontbreekt kies je het voertuig. Elke aanbieder heeft per
+voertuigsoort een eigen product (alleen als de aanbieder dat voertuig volgens de eigen documenten verzekert).
+Algemene regels gelden voor alle voertuigen; voertuigspecifieke regels (bijv. Vetera: auto vanaf 25, motor vanaf
+20 jaar) alleen voor dat voertuig. Bij ‘Alle dekkingen’ wordt een WA-regel niet tegen een casco-regel afgezet.
+
+## Vetera-gegevens (Meer → Vetera-gegevens)
+Korte vragenlijst voor wat niet in de openbare Vetera-documenten staat (kilometers, eigen risico, pechhulp, eigen
+schuld, vandalisme, transport, rechtsbijstand, verzamelpolis, stalling). Antwoorden zijn handmatig en vergrendeld.
+
+## Wat ontbreekt (Meer → Wat ontbreekt)
+Overzicht per aanbieder en kenmerk. Klik op een leeg vakje: de gratis passagezoeker toont kandidaatpassages uit de
+opgeslagen documenten; jij kiest, kort het citaat zo nodig in en legt vast. Bovenaan staan meldingen van adviseurs.
+
+## Gesprekskaart: ‘Klopt niet?’ en offertes
+Bij elk punt kan de adviseur melden dat het niet klopt (komt bij Wat ontbreekt). Noemt een klant een premie van de
+concurrent, dan legt de adviseur bedrag, periode en bouwjaar vast (zonder klantgegevens, als niet-publieke offerte).

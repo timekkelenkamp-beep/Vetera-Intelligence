@@ -5,6 +5,8 @@ import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
 import Home from "./pages/Home";
 import StartPack from "./pages/StartPack";
+import VeteraProfile from "./pages/VeteraProfile";
+import Gaps from "./pages/Gaps";
 import Dashboard from "./pages/Dashboard";
 import Competitors from "./pages/Competitors";
 import CompetitorDetail from "./pages/CompetitorDetail";
@@ -77,6 +79,8 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/start" element={<StartPack />} />
+              <Route path="/vetera" element={<VeteraProfile />} />
+              <Route path="/ontbreekt" element={<Gaps />} />
               <Route path="/onderzoek" element={<Research />} />
               <Route path="/concurrenten" element={<Competitors />} />
               <Route path="/concurrenten/:id" element={<CompetitorDetail />} />

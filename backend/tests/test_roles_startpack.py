@@ -111,3 +111,31 @@ def test_segments_only_for_teamleader(client):
     card = client.get(f"/api/insights/talkcard/{yt['id']}", params={"segment": "youngtimer"}).json()
     assert card["ready"] and card["segment"] == "youngtimer"
     assert client.get(f"/api/insights/talkcard/{yt['id']}").json()["ready"] is False
+
+
+def test_gaps_suggest_feedback_offer(client):
+    vet, comp, vp, cp = _diff_setup(client)
+    client.post("/api/documents/upload", files=[("files", ("v.pdf", make_pdf(), "application/pdf"))],
+                data={"provider_id": comp["id"], "product_id": cp["id"]})
+    g = client.get("/api/insights/gaps").json()
+    names = [p["name"] for p in g["providers"]]
+    assert names[0] == "Vetera" and "Testverzekeraar" in names
+    feats = {f["feature"]["key"]: f for f in g["features"]}
+    assert feats["dek_diefstal"]["known"] == 2 and feats["dek_brand"]["known"] == 0
+    # passagezoeker vindt 'brand' in het testdocument
+    fid = feats["dek_brand"]["feature"]["id"]
+    sug = client.get("/api/insights/gaps/suggest", params={"product_id": cp["id"], "feature_id": fid}).json()
+    assert sug and "brand" in sug[0]["snippet"].lower() and sug[0]["version_id"]
+    # adviseur: klopt niet → melding voor teamleider
+    card = client.get(f"/api/insights/talkcard/{comp['id']}").json()
+    fin = card["competitor_better"][0]["other_finding_id"]
+    assert client.post("/api/insights/feedback", json={"provider_id": comp["id"], "feature": "Pechhulp", "note": "Klant zegt anders",
+                                                        "finding_id": fin}).status_code == 200
+    assert client.get("/api/insights/gaps").json()["feedback"][0]["title"].startswith("Klopt niet: Testverzekeraar")
+    # offerte van een klant
+    assert client.post("/api/insights/offers", json={"provider_id": comp["id"], "amount": "-5"}).status_code == 422
+    r = client.post("/api/insights/offers", json={"provider_id": comp["id"], "amount": "12,50", "period": "maand",
+                                                   "level": "wa_volledig_casco", "build_year": 1972, "vehicle": "auto"}).json()
+    assert r["annual_premium"] == 150
+    p = client.get("/api/premiums", params={"provider_id": comp["id"]}).json()[0]
+    assert p["observation_type"] == "handmatige_offerte" and p["build_year"] == 1972 and p["visibility"] == "niet_publiek"

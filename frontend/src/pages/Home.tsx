@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ThumbsUp, ThumbsDown, ArrowLeftRight, MessageCircleQuestion, Megaphone, ArrowRight, Rocket, FileText,
   TrendingDown, TrendingUp, ShieldCheck, Sparkles, CheckCircle2, Search, ExternalLink } from "lucide-react";
@@ -12,6 +12,19 @@ import { ProviderLogo, SourceRef } from "@/components/common";
 import { Button, Card, EmptyState, Loading, Notice } from "@/components/ui/primitives";
 
 const LEVEL_SHORT: Record<string, string> = { "": "Alle dekkingen", ...Object.fromEntries(COVERAGE_LEVELS.map((l) => [l.key, l.short])) };
+
+function VehiclePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="inline-flex gap-1 rounded-[14px] bg-white p-1 shadow-soft ring-1 ring-line" role="tablist" aria-label="Voertuig">
+      {["auto", "motor", "bromfiets"].map((k) => (
+        <button key={k} role="tab" aria-selected={value === k} onClick={() => onChange(k)}
+          className={cn("h-8 rounded-[10px] px-3 text-[13px] font-semibold transition-colors", value === k ? "bg-[#2a78d6] text-white" : "text-ink-muted hover:bg-surface hover:text-ink")}>
+          {({ auto: "Auto", motor: "Motor", bromfiets: "Bromfiets" } as Record<string, string>)[k]}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function LevelPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
@@ -36,9 +49,10 @@ function AdvisorHome() {
   const [params, setParams] = useSearchParams();
   const pid = Number(params.get("c")) || null;
   const level = params.get("level") || "";
+  const vehicle = params.get("v") || "auto";
   const set = (k: string, v: string | null) => { const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k); setParams(p, { replace: true }); };
   const [q, setQ] = React.useState("");
-  const provs = useQuery({ queryKey: ["providers", "competitors", "oldtimer"], queryFn: () => api.get<any[]>("/insights/competitors", { segment: "oldtimer" }) });
+  const provs = useQuery({ queryKey: ["providers", "competitors", "oldtimer", vehicle], queryFn: () => api.get<any[]>("/insights/competitors", { segment: "oldtimer", vehicle }), placeholderData: (p) => p });
   const list = provs.data || [];
   const shown = list.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
 
@@ -52,7 +66,10 @@ function AdvisorHome() {
           <h1 className="text-[32px] font-extrabold tracking-tightest text-ink">Welke concurrent noemt de klant?</h1>
           <p className="mt-1 text-[14px] text-ink-muted">Eén klik en je ziet waar Vetera beter en slechter is, met de bron erbij.</p>
         </div>
-        <LevelPicker value={level} onChange={(v) => set("level", v || null)} />
+        <div className="flex flex-wrap items-center gap-2">
+          <VehiclePicker value={vehicle} onChange={(v) => set("v", v === "auto" ? null : v)} />
+          <LevelPicker value={level} onChange={(v) => set("level", v || null)} />
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="relative">
@@ -69,7 +86,8 @@ function AdvisorHome() {
           </button>
         ))}
       </div>
-      {pid ? <TalkCard pid={pid} level={level} vehicle={params.get("v") || ""} onVehicle={(v) => set("v", v)} /> : (
+      {pid && provs.data && !provs.isFetching && !list.some((p) => p.id === pid) && <Notice tone="neutral">Deze aanbieder verzekert geen {VEH[vehicle].toLowerCase()} als oldtimer.</Notice>}
+      {pid && list.some((p) => p.id === pid) ? <TalkCard pid={pid} level={level} vehicle={vehicle} onVehicle={(v) => set("v", v)} /> : !pid && (
         <Card className="p-10 text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e3f7f1] text-[#00866f]"><MessageCircleQuestion className="h-6 w-6" /></div>
           <div className="text-[16px] font-bold">Kies hierboven een concurrent</div>
@@ -80,8 +98,17 @@ function AdvisorHome() {
   );
 }
 
-function Point({ item, tone, other }: { item: any; tone: "good" | "bad" | "diff"; other: string }) {
+function Point({ item, tone, other, pid }: { item: any; tone: "good" | "bad" | "diff"; other: string; pid: number }) {
   const [open, setOpen] = React.useState(false);
+  const [sent, setSent] = React.useState(false);
+  const report = async () => {
+    try {
+      await api.post("/insights/feedback", { provider_id: pid, feature: item.feature, finding_id: item.other_finding_id,
+        note: `Volgens de adviseur klopt dit niet (Vetera: ${item.vetera}; ${other}: ${item.other}).` });
+      setSent(true);
+      toast.success("Gemeld bij de teamleider");
+    } catch (e: any) { toast.error(e.message); }
+  };
   const color = tone === "good" ? "#00866f" : tone === "bad" ? "#d9443c" : "#2a78d6";
   return (
     <li className="rounded-[14px] bg-white ring-1 ring-line">
@@ -103,13 +130,16 @@ function Point({ item, tone, other }: { item: any; tone: "good" | "bad" | "diff"
               {s.quote && <p className="mt-0.5 italic text-ink-muted">“{s.quote}”</p>}
             </div>
           ))}
+          <button onClick={report} disabled={sent} className="text-[12px] font-semibold text-[#c0332b] hover:underline disabled:text-ink-faint disabled:no-underline">
+            {sent ? "Gemeld bij de teamleider" : "Klopt niet? Meld het"}
+          </button>
         </div>
       )}
     </li>
   );
 }
 
-function Column({ title, icon, items, tone, other, empty, accent }: { title: string; icon: React.ReactNode; items: any[]; tone: "good" | "bad" | "diff"; other: string; empty: string; accent: string }) {
+function Column({ title, icon, items, tone, other, empty, accent, pid }: { title: string; icon: React.ReactNode; items: any[]; tone: "good" | "bad" | "diff"; other: string; empty: string; accent: string; pid: number }) {
   return (
     <div className="rounded-[22px] p-4" style={{ background: `color-mix(in srgb, ${accent} 9%, white)` }}>
       <div className="mb-3 flex items-center gap-2.5 px-1">
@@ -117,7 +147,7 @@ function Column({ title, icon, items, tone, other, empty, accent }: { title: str
         <span className="text-[15px] font-extrabold text-ink">{title}</span>
         <span className="ml-auto rounded-full bg-white px-2 text-[12px] font-bold tabular text-ink-soft">{items.length}</span>
       </div>
-      {items.length ? <ul className="space-y-2">{items.slice(0, 6).map((x) => <Point key={x.key} item={x} tone={tone} other={other} />)}</ul>
+      {items.length ? <ul className="space-y-2">{items.slice(0, 6).map((x) => <Point key={x.key} item={x} tone={tone} other={other} pid={pid} />)}</ul>
         : <p className="px-1 py-3 text-[13px] text-ink-muted">{empty}</p>}
       {items.length > 6 && <p className="mt-2 px-1 text-[12px] text-ink-muted">+{items.length - 6} meer onder ‘Vergelijken’</p>}
     </div>
@@ -150,7 +180,7 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
           <ProviderLogo name={name} logoUrl={data.provider.logo} size={52} id={pid} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 text-[22px] font-extrabold tracking-tight">Vetera vs {name}{data.market !== "NL" && <span className="rounded-md bg-white px-1.5 text-[12px] font-bold text-ink-muted ring-1 ring-line">{data.market}</span>}</div>
-            {data.vehicles.length > 0 && (
+            {false && data.vehicles.length > 0 && (
               <div className="mb-1 mt-1 inline-flex gap-1 rounded-[10px] bg-white/80 p-0.5 ring-1 ring-line">
                 {data.vehicles.map((v: string) => (
                   <button key={v} onClick={() => onVehicle(v)} className={cn("h-7 rounded-[8px] px-2.5 text-[12.5px] font-semibold", data.vehicle === v ? "bg-ink text-white" : "text-ink-muted hover:text-ink")}>{VEH[v]}</button>
@@ -169,9 +199,9 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Column title="Vetera is beter" icon={<ThumbsUp className="h-4 w-4" />} items={data.vetera_better} tone="good" other={name} accent="#00a383" empty="Nog geen aantoonbaar voordeel vastgesteld." />
-        <Column title={`${name} is beter`} icon={<ThumbsDown className="h-4 w-4" />} items={data.competitor_better} tone="bad" other={name} accent="#e8544e" empty="Nog geen aantoonbaar nadeel vastgesteld." />
-        <Column title="Anders geregeld" icon={<ArrowLeftRight className="h-4 w-4" />} items={data.different} tone="diff" other={name} accent="#2a78d6" empty="Geen afwijkingen gevonden." />
+        <Column title="Vetera is beter" icon={<ThumbsUp className="h-4 w-4" />} items={data.vetera_better} tone="good" other={name} pid={pid} accent="#00a383" empty="Nog geen aantoonbaar voordeel vastgesteld." />
+        <Column title={`${name} is beter`} icon={<ThumbsDown className="h-4 w-4" />} items={data.competitor_better} tone="bad" other={name} pid={pid} accent="#e8544e" empty="Nog geen aantoonbaar nadeel vastgesteld." />
+        <Column title="Anders geregeld" icon={<ArrowLeftRight className="h-4 w-4" />} items={data.different} tone="diff" other={name} pid={pid} accent="#2a78d6" empty="Geen afwijkingen gevonden." />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
@@ -199,6 +229,7 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
               </button>
             ))}
           </div>
+          <OfferForm pid={pid} name={name} level={level} vehicle={vehicle} />
           <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
             <Button size="sm" variant="outline" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => nav(`/concurrenten/${pid}`)}>Alles over {name}</Button>
             {data.provider.website && <a href={data.provider.website} target="_blank" rel="noreferrer"><Button size="sm" variant="ghost" icon={<ExternalLink className="h-3.5 w-3.5" />}>Website</Button></a>}
@@ -206,6 +237,39 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer" }: { pi
         </Card>
       </div>
       <p className="text-[12px] text-ink-muted">{data.note} {data.unknown} van {data.total} kenmerken nog onbekend. Klik op een punt voor de bron.</p>
+    </div>
+  );
+}
+
+function OfferForm({ pid, name, level, vehicle }: { pid: number; name: string; level: string; vehicle: string }) {
+  const qc = useQueryClient();
+  const [amount, setAmount] = React.useState("");
+  const [period, setPeriod] = React.useState("maand");
+  const [year, setYear] = React.useState("");
+  const [done, setDone] = React.useState(false);
+  const save = async () => {
+    try {
+      await api.post("/insights/offers", { provider_id: pid, amount, period, level: level || null, vehicle, build_year: year || null });
+      setDone(true); setAmount(""); setYear("");
+      toast.success(`Offerte van ${name} vastgelegd`);
+      ["premiums", "talkcard", "teamlead"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+    } catch (e: any) { toast.error(e.message); }
+  };
+  return (
+    <div className="mt-4 border-t border-line pt-4">
+      <div className="mb-1 text-[13px] font-bold">Offerte van de klant</div>
+      <p className="mb-2 text-[12px] text-ink-muted">Noemt de klant een premie van {name}? Leg die vast; zo ontstaat een echte prijsvergelijking.{level ? "" : " Kies bovenaan de dekking voor een zuivere vergelijking."}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-ink-muted">€</span>
+        <input aria-label="Premie" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setDone(false); }} placeholder="bedrag"
+          className="h-9 w-[90px] rounded-[10px] border-0 bg-white px-2.5 text-[13px] ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#f2994a]" />
+        <select aria-label="Periode" value={period} onChange={(e) => setPeriod(e.target.value)} className="h-9 rounded-[10px] border-0 bg-white px-2 text-[13px] ring-1 ring-line">
+          <option value="maand">per maand</option><option value="jaar">per jaar</option>
+        </select>
+        <input aria-label="Bouwjaar" inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value)} placeholder="bouwjaar"
+          className="h-9 w-[90px] rounded-[10px] border-0 bg-white px-2.5 text-[13px] ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#f2994a]" />
+        <Button size="sm" variant="outline" disabled={!amount} onClick={save}>{done ? "Opgeslagen" : "Vastleggen"}</Button>
+      </div>
     </div>
   );
 }
@@ -254,9 +318,9 @@ function TeamleadHome() {
   const [segment, setSegment] = React.useState("oldtimer");
   const [foreign, setForeign] = React.useState(true);
   const [sel, setSel] = React.useState<number | null>(null);
-  const [veh, setVeh] = React.useState("");
-  const { data, isLoading } = useQuery({ queryKey: ["teamlead", level, days, segment, foreign], queryFn: () => api.get("/insights/teamlead", { level: level || undefined, days, segment, foreign }), placeholderData: (p) => p });
-  React.useEffect(() => { setSel(null); setVeh(""); }, [segment]);
+  const [veh, setVeh] = React.useState("auto");
+  const { data, isLoading } = useQuery({ queryKey: ["teamlead", level, days, segment, foreign, veh], queryFn: () => api.get("/insights/teamlead", { level: level || undefined, days, segment, foreign, vehicle: veh }), placeholderData: (p) => p });
+  React.useEffect(() => { setSel(null); }, [segment]);
   if (isLoading || !data) return <Loading />;
   if (!data.providers.length && !Object.keys(data.segment_counts || {}).length) return <StartHint />;
   const q = data.quality;
@@ -282,6 +346,7 @@ function TeamleadHome() {
           <label className="flex h-10 items-center gap-2 rounded-[12px] bg-white px-3 text-[13px] font-semibold shadow-soft ring-1 ring-line">
             <input type="checkbox" checked={foreign} onChange={(e) => setForeign(e.target.checked)} className="h-4 w-4 accent-[#6a4be6]" /> Buitenland
           </label>
+          <VehiclePicker value={veh} onChange={(v) => { setVeh(v); setSel(null); }} />
           <LevelPicker value={level} onChange={setLevel} />
           <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Periode" className="h-10 rounded-[12px] border-0 bg-white px-3 text-[13px] font-semibold shadow-soft ring-1 ring-line">
             <option value={30}>30 dagen</option><option value={90}>90 dagen</option><option value={365}>12 maanden</option>

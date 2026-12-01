@@ -26,10 +26,11 @@ export default function Conditions() {
   const raw = useProducts();
   const [role] = useRole();
   const [segment, setSegment] = React.useState(params.get("segment") || "oldtimer");
+  const [vehicle, setVehicle] = React.useState(params.get("vehicle") || "auto");
   // Adviseur: alleen Nederlandse oldtimerpolissen. Teamleider: ook youngtimer, sportauto en buitenland.
-  const all = React.useMemo(() => ({ ...raw, data: raw.data?.filter((p: any) => p.is_reference || (
-    role === "teamleider" ? (p.segment || "oldtimer") === segment : (p.segment || "oldtimer") === "oldtimer" && (p.provider_market || "NL") === "NL")) }),
-    [raw.data, raw.isLoading, role, segment]); // eslint-disable-line
+  const all = React.useMemo(() => ({ ...raw, data: raw.data?.filter((p: any) => [vehicle, "meerdere"].includes(p.vehicle_category) && (p.is_reference || (
+    role === "teamleider" ? (p.segment || "oldtimer") === segment : (p.segment || "oldtimer") === "oldtimer" && (p.provider_market || "NL") === "NL"))) }),
+    [raw.data, raw.isLoading, role, segment, vehicle]); // eslint-disable-line
   const [view, setView] = React.useState<View>((params.get("view") as View) || "overzicht");
   const [selected, setSelected] = React.useState<number[]>([]);
   const [reference, setReference] = React.useState<number | null>(null);
@@ -44,7 +45,7 @@ export default function Conditions() {
     const withRef = vet && !base.includes(vet.id) ? [vet.id, ...base] : base;
     setSelected(withRef);
     setReference(vet?.id ?? null);
-  }, [all.data?.length, role, segment]); // eslint-disable-line
+  }, [all.data?.length, role, segment, vehicle]); // eslint-disable-line
 
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
@@ -67,6 +68,11 @@ export default function Conditions() {
       ) : (
         <>
           <Card className={cn("mb-6 p-4", (view === "positionering" || view === "watals") && "hidden")}>
+            <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-line pb-3">
+              <span className="text-[12.5px] font-medium text-ink-muted">Voertuig</span>
+              <Segmented value={vehicle} onChange={(v) => { setVehicle(v); setParams((p) => { p.set("vehicle", v); p.delete("products"); return p; }); }}
+                options={[{ value: "auto", label: "Auto" }, { value: "motor", label: "Motor" }, { value: "bromfiets", label: "Bromfiets" }]} />
+            </div>
             {role === "teamleider" && (
               <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-line pb-3">
                 <span className="text-[12.5px] font-medium text-ink-muted">Segment</span>

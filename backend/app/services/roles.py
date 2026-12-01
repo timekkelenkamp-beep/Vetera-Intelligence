@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (Document, DocumentDiff, Feature, Finding, Mention, PremiumObservation, Product, Provider)
 from .analysis import coverage_map, current_findings, explain_difference, level_info, product_label
-from .common import COVERAGE_LEVELS, FINDING_STATUSES, KNOWN_STATUSES
+from .common import COVERAGE_LEVELS, FINDING_STATUSES, KNOWN_STATUSES, audit
 from .insights import _short_value, _vetera_product, price_vs_vetera
 
 REASONS = {"prijs": "Prijs", "dekking": "Dekking", "voorwaarden": "Voorwaarden (km, leeftijd, gebruik)",
@@ -84,9 +84,8 @@ SEGMENT_LABELS = {"oldtimer": "Oldtimer", "youngtimer": "Youngtimer", "sportauto
 def _main_product(db: Session, prov: Provider, vehicle: str | None, segment: str = "oldtimer") -> Product | None:
     prods = [p for p in prov.products if p.canonical_product_id is None and (p.segment or "oldtimer") == segment]
     if vehicle:
-        for p in prods:
-            if p.vehicle_category in (vehicle, "meerdere"):
-                return p
+        return next((p for p in prods if p.vehicle_category == vehicle), None) or next(
+            (p for p in prods if p.vehicle_category == "meerdere"), None)
     return next((p for p in prods if p.vehicle_category in ("auto", "meerdere")), prods[0] if prods else None)
 
 
@@ -102,6 +101,9 @@ def compare_pair(db: Session, ref: Product, other: Product, level: str | None) -
         if not (r and r.status in KNOWN_STATUSES and o and o.status in KNOWN_STATUSES):
             unknown += 1
             continue
+        if level is None and r.coverage_level and o.coverage_level and r.coverage_level != o.coverage_level:
+            unknown += 1  # bijv. WA van Vetera naast casco van de concurrent: geen eerlijke vergelijking
+            continue
         num = _numeric_compare(f, r, o, oname)
         if num and num[0] == "same":
             same += 1
@@ -111,7 +113,7 @@ def compare_pair(db: Session, ref: Product, other: Product, level: str | None) -
             d = None  # zelfde regeling, alleen anders verwoord
         item = {"feature": f.label, "key": f.key, "core": f.is_core, "category": f.category,
                 "vetera": _val(r, f), "other": _val(o, f), "text": d["text"] if d else None,
-                "vetera_source": _src(r), "other_source": _src(o)}
+                "vetera_source": _src(r), "other_source": _src(o), "other_finding_id": o.id, "vetera_finding_id": r.id}
         if not d:
             same += 1
         elif d["kind"] == "referentie_ruimer":
@@ -125,14 +127,15 @@ def compare_pair(db: Session, ref: Product, other: Product, level: str | None) -
             "different": sorted(different, key=key), "same": same, "unknown": unknown, "total": len(feats)}
 
 
-def competitors(db: Session, segment: str = "oldtimer", foreign: bool = False) -> list[dict]:
+def competitors(db: Session, segment: str = "oldtimer", foreign: bool = False, vehicle: str | None = None) -> list[dict]:
     """Concurrenten met een product in dit segment (adviseur: alleen Nederlandse oldtimerpolissen)."""
     out = []
     for p in db.scalars(select(Provider).where(Provider.status == "actief", Provider.is_reference.is_(False))
                         .order_by(Provider.name)):
         if not foreign and (p.market or "NL") != "NL":
             continue
-        if any((x.segment or "oldtimer") == segment for x in p.products):
+        if any((x.segment or "oldtimer") == segment and (not vehicle or x.vehicle_category in (vehicle, "meerdere"))
+               for x in p.products):
             out.append({"id": p.id, "name": p.name, "market": p.market or "NL",
                         "logo": f"/api/providers/{p.id}/logo" if p.logo_status == "goedgekeurd" else None})
     return out
@@ -153,7 +156,7 @@ def talkcard(db: Session, provider_id: int, level: str | None = None, vehicle: s
     level = level if level in COVERAGE_LEVELS else None
     segment = segment if segment in SEGMENT_LABELS else "oldtimer"
     other = _main_product(db, prov, vehicle, segment)
-    ref = _vetera_product(db, other.vehicle_category if other and other.vehicle_category != "meerdere" else vehicle)
+    ref = _vetera_product(db, vehicle or (other.vehicle_category if other and other.vehicle_category != "meerdere" else None))
     base = {"segment": segment, "market": prov.market or "NL",
             "provider": {"id": prov.id, "name": prov.name, "website": prov.website, "description": prov.description,
                          "logo": f"/api/providers/{prov.id}/logo" if prov.logo_status == "goedgekeurd" else None},
@@ -214,7 +217,7 @@ def add_mention(db: Session, provider_id: int, level: str | None, reason: str | 
 
 
 def teamlead(db: Session, level: str | None = None, days: int = 90, segment: str = "oldtimer",
-             foreign: bool = True) -> dict:
+             foreign: bool = True, vehicle: str | None = None) -> dict:
     """Marktbeeld voor de teamleider: waar verliezen/winnen we, wat verandert er, wat noemen klanten.
     Ook youngtimer- en sportautoproducten en buitenlandse polissen (alleen in deze weergave)."""
     level = level if level in COVERAGE_LEVELS else None
@@ -228,10 +231,10 @@ def teamlead(db: Session, level: str | None = None, days: int = 90, segment: str
     for prov in provs:
         if not foreign and (prov.market or "NL") != "NL":
             continue
-        other = _main_product(db, prov, None, segment)
+        other = _main_product(db, prov, vehicle, segment)
         if not other:
             continue
-        ref = _vetera_product(db, other.vehicle_category if other and other.vehicle_category != "meerdere" else None) if other else None
+        ref = _vetera_product(db, vehicle or (other.vehicle_category if other.vehicle_category != "meerdere" else None))
         row = {"id": prov.id, "name": prov.name, "market": prov.market or "NL", "product": other.name,
                "logo": f"/api/providers/{prov.id}/logo" if prov.logo_status == "goedgekeurd" else None,
                "better": 0, "worse": 0, "known": 0, "price_pct": None}
@@ -284,9 +287,110 @@ def teamlead(db: Session, level: str | None = None, days: int = 90, segment: str
     if not premiums:
         actions.append({"type": "premie", "title": "Voeg premies toe",
                         "text": "Er zijn nog geen premies; via de Excel-import kun je ook op prijs vergelijken."})
-    return {"level": level, "days": days, "segment": segment, "segments": SEGMENT_LABELS,
+    return {"level": level, "days": days, "segment": segment, "segments": SEGMENT_LABELS, "vehicle": vehicle,
             "segment_counts": segment_counts(db), "providers": per_provider, "losing": losing, "winning": winning,
             "mentions_total": sum(mentions.values()),
             "reasons": [{"reason": REASONS.get(k or "overig", "Overig"), "count": v} for k, v in reasons.most_common()],
             "changes": changes, "quality": {"findings": total_f, "reviewed": reviewed, "premiums": premiums},
             "actions": actions[:4]}
+
+
+# ---------------------------------------------------------------- wat ontbreekt, suggesties, feedback, offertes
+def gaps(db: Session, vehicle: str | None = "auto", segment: str = "oldtimer", foreign: bool = False) -> dict:
+    """Per aanbieder en kenmerk: bekend of nog onbekend (voor de teamleider)."""
+    feats = db.scalars(select(Feature).where(Feature.active.is_(True)).order_by(Feature.sort_order)).all()
+    provs = db.scalars(select(Provider).where(Provider.status == "actief")
+                       .order_by(Provider.is_reference.desc(), Provider.name)).all()
+    cols = []
+    for prov in provs:
+        if not foreign and (prov.market or "NL") != "NL":
+            continue
+        prod = _main_product(db, prov, vehicle, segment) if not prov.is_reference else _vetera_product(db, vehicle)
+        if not prod:
+            continue
+        known = {f.feature_id for f in db.scalars(select(Finding).where(Finding.product_id == prod.id, Finding.is_current.is_(True)))
+                 if f.status in KNOWN_STATUSES}
+        cols.append({"provider_id": prov.id, "name": prov.name, "is_reference": prov.is_reference, "product_id": prod.id,
+                     "logo": f"/api/providers/{prov.id}/logo" if prov.logo_status == "goedgekeurd" else None,
+                     "product": prod.name, "known": sorted(known), "known_count": len(known)})
+    rows = [{"feature": {"id": f.id, "key": f.key, "label": f.label, "category": f.category, "core": f.is_core,
+                         "value_type": f.value_type},
+             "known": sum(1 for c in cols if f.id in c["known"])} for f in feats]
+    from ..models import Notification
+    fb = db.scalars(select(Notification).where(Notification.type == "feedback_adviseur", Notification.status == "nieuw")
+                    .order_by(Notification.created_at.desc()).limit(50)).all()
+    return {"features": rows, "providers": cols, "total": len(feats),
+            "feedback": [{"id": n.id, "title": n.title, "body": n.body, "link": n.link, "created_at": n.created_at.isoformat()}
+                         for n in fb]}
+
+
+def suggest(db: Session, product_id: int, feature_id: int) -> list[dict]:
+    """Gratis passagezoeker: kandidaatpassages uit alle opgeslagen documenten van deze aanbieder."""
+    from .documents import find_passages
+    from ..models import DocumentVersion
+    prod, feat = db.get(Product, product_id), db.get(Feature, feature_id)
+    if not prod or not feat:
+        raise ValueError("Product of kenmerk niet gevonden.")
+    out = []
+    for doc in db.scalars(select(Document).where(Document.provider_id == prod.provider_id)):
+        v = db.get(DocumentVersion, doc.current_version_id) if doc.current_version_id else None
+        if not v or v.status != "gereed":
+            continue
+        for p in find_passages(db, v, feat, limit=2):
+            out.append({**p, "version_id": v.id, "document": doc.title, "document_type": doc.document_type})
+    order = {"verzekeringskaart": 0, "productinformatie": 1, "polisvoorwaarden": 2}
+    out.sort(key=lambda x: (order.get(x["document_type"], 3), -x["score"]))
+    return out[:6]
+
+
+def feedback(db: Session, provider_id: int, feature: str, note: str | None, finding_id: int | None) -> dict:
+    from ..models import Notification
+    prov = db.get(Provider, provider_id)
+    if not prov:
+        raise ValueError("Aanbieder niet gevonden.")
+    if finding_id and (f := db.get(Finding, finding_id)) and not f.locked:
+        f.review_status = "te_beoordelen"
+    n = Notification(type="feedback_adviseur", title=f"Klopt niet: {prov.name} – {feature}"[:300],
+                     body=(note or "Een adviseur meldt dat dit punt niet klopt.")[:2000], link=f"/?c={prov.id}",
+                     severity="belangrijk")
+    db.add(n)
+    audit(db, "provider", prov.id, "feedback_adviseur", {"kenmerk": feature, "bevinding": finding_id})
+    db.commit()
+    return {"id": n.id}
+
+
+def offer(db: Session, data: dict) -> dict:
+    """Premie die een klant noemt van een concurrent (offerte), zonder persoonsgegevens."""
+    from datetime import date
+    from ..models import PremiumObservation
+    from .premiums import annualize
+    prov = db.get(Provider, int(data.get("provider_id") or 0))
+    if not prov:
+        raise ValueError("Aanbieder niet gevonden.")
+    try:
+        amount = float(str(data.get("amount")).replace(",", "."))
+    except (TypeError, ValueError):
+        raise ValueError("Vul een geldig bedrag in.")
+    if amount <= 0 or amount > 100000:
+        raise ValueError("Vul een geldig bedrag in.")
+    period = data.get("period") if data.get("period") in ("jaar", "half_jaar", "kwartaal", "maand") else "jaar"
+    level = data.get("level") if data.get("level") in COVERAGE_LEVELS else None
+    vehicle = data.get("vehicle") if data.get("vehicle") in ("auto", "motor", "bromfiets") else None
+    prod = _main_product(db, prov, vehicle, "oldtimer")
+    def num(k):
+        try:
+            return float(data[k]) if data.get(k) not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+    o = PremiumObservation(provider_id=prov.id, product_id=prod.id if prod else None, amount=amount, period=period,
+                           annual_premium=annualize(amount, period), coverage_variant=COVERAGE_LEVELS.get(level) if level else None,
+                           vehicle_category=vehicle, build_year=int(num("build_year")) if num("build_year") else None,
+                           insured_value=num("insured_value"), observation_type="handmatige_offerte", reliability="laag",
+                           is_actual_quote=True, visibility="niet_publiek", reference_date=date.today(), calculated_at=date.today(),
+                           source_description="Offerte die een klant in een gesprek noemde (vastgelegd door adviseur, zonder klantgegevens).",
+                           notes=(data.get("note") or "")[:500] or None)
+    db.add(o)
+    db.flush()
+    audit(db, "premium", o.id, "klantofferte_vastgelegd", {"aanbieder": prov.name, "bedrag": amount})
+    db.commit()
+    return {"id": o.id, "annual_premium": o.annual_premium}

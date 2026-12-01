@@ -95,12 +95,47 @@ def mention_(data: dict, db: Session = Depends(get_db)):
 
 @router.get("/teamlead")
 def teamlead_(level: str | None = None, days: int = 90, segment: str = "oldtimer", foreign: bool = True,
-              db: Session = Depends(get_db)):
+              vehicle: str | None = None, db: Session = Depends(get_db)):
     from ..services import roles
-    return roles.teamlead(db, level, max(7, min(days, 365)), segment, foreign)
+    return roles.teamlead(db, level, max(7, min(days, 365)), segment, foreign, vehicle or None)
 
 
 @router.get("/competitors")
-def competitors_(segment: str = "oldtimer", foreign: bool = False, db: Session = Depends(get_db)):
+def competitors_(segment: str = "oldtimer", foreign: bool = False, vehicle: str | None = None,
+                 db: Session = Depends(get_db)):
     from ..services import roles
-    return roles.competitors(db, segment, foreign)
+    return roles.competitors(db, segment, foreign, vehicle or None)
+
+
+@router.get("/gaps")
+def gaps_(vehicle: str | None = "auto", segment: str = "oldtimer", foreign: bool = False, db: Session = Depends(get_db)):
+    from ..services import roles
+    return roles.gaps(db, vehicle or None, segment, foreign)
+
+
+@router.get("/gaps/suggest")
+def suggest_(product_id: int, feature_id: int, db: Session = Depends(get_db)):
+    from ..services import roles
+    try:
+        return roles.suggest(db, product_id, feature_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/feedback")
+def feedback_(data: dict, db: Session = Depends(get_db)):
+    from ..services import roles
+    try:
+        return roles.feedback(db, int(data.get("provider_id") or 0), str(data.get("feature") or "")[:200], data.get("note"),
+                              data.get("finding_id"))
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/offers")
+def offer_(data: dict, db: Session = Depends(get_db)):
+    from ..services import roles
+    try:
+        return roles.offer(db, data)
+    except ValueError as e:
+        raise HTTPException(422, str(e))

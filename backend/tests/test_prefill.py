@@ -34,6 +34,7 @@ def test_prefill_verifies_and_never_overwrites(client, monkeypatch):
     ], raising=False)
     monkeypatch.setattr(prefill, "rows", lambda: prefill_data.TESTROWS)
     r = client.post("/api/startpack/prefill").json()
+    assert r.pop("vehicle_products") == 2                               # Vetera: motor en bromfiets erbij
     assert r == {"created": 1, "existing": 1, "not_verified": 1, "missing_document": 1, "missing_product": 0}
     fs = {f["feature_id"]: f for f in client.get("/api/findings", params={"product_id": cp["id"]}).json()}
     d = fs[feats["dek_diefstal"]]

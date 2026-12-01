@@ -85,6 +85,20 @@ NOT_INCLUDED = [
     ("Polis Direct en Verzekeruzelf", "Websites niet bereikbaar."),
     ("Footman James (VK)", "Hun robots.txt staat geautomatiseerd ophalen niet toe; dat respecteren we."),
 ]
+# Officiële logo-bestanden op de eigen website (gaan voor op de automatische keuze, als die verkeerd uitvalt)
+LOGOS = {
+    "ANWB": "https://www.anwb.nl/common/assets/anwb-icon-180.png",
+    "Interpolis": "https://www.interpolis.nl/assets/images/logos/logo_ipo.svg",
+    "De Zeeuwse": "https://www.dezeeuwse.nl/-/media/images/dezeeuwse/testimonials/zeeuwse-logo.png",
+    "ZLM": "https://www.zlm.nl/themes/custom/zlm/favicon-apple-touch-icon-180x180.png",
+    "Veenstra & de Jong": "https://www.veenstradejong.nl/wp-content/uploads/2021/10/cropped-favicon-270x270.png",
+}
+
+
+def logo_url(name: str) -> str | None:
+    return LOGOS.get(name)
+
+
 EXTRA_SITES = {"howden": [("https://www.youngtimer-verzekering.nl", "youngtimer"),
                           ("https://www.sportwagen-verzekering.nl", "sportauto")]}
 
@@ -280,7 +294,7 @@ def analyze_all(db: Session, progress, version_ids: list[int] | None = None) -> 
             "cost_eur": round(sum(o.get("cost_eur") or 0 for o in out), 2)}
 
 
-STARTPACK_VERSION = 3
+STARTPACK_VERSION = 4
 
 
 def maybe_auto_start() -> int | None:

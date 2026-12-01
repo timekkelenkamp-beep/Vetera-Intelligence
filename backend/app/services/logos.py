@@ -26,7 +26,7 @@ from .monitor import FetchError, _Robots, fetch, make_client, validate_external_
 log = logging.getLogger("vetera.logos")
 MAX_LOGO_BYTES = 5 * 1024 * 1024
 KIND_SCORE = {"img-logo-svg": 100, "inline-svg": 95, "img-logo": 80, "mask-icon": 20, "apple-touch": 35,
-              "upload": 120, "og-image": 12, "icon": 10, "bewerkt": 0}
+              "upload": 120, "preferred": 150, "og-image": 12, "icon": 10, "bewerkt": 0}
 
 
 def candidate_dir(provider_id: int) -> Path:
@@ -340,11 +340,28 @@ def auto_logo(db, provider, force: bool = False) -> dict:
         return {"status": "overgeslagen", "reason": "Handmatig gekozen logo blijft staan"}
     if not provider.website:
         return {"status": "overgeslagen", "reason": "Geen website"}
-    try:
-        discover_candidates(provider.id, provider.website)
-    except (FetchError, Exception) as exc:  # noqa: BLE001
-        return {"status": "mislukt", "reason": str(exc)[:200] or type(exc).__name__}
+    from .startpack import logo_url
+    preferred = None
+    if logo_url(provider.name):
+        try:
+            url = logo_url(provider.name)
+            validate_external_url(url)
+            with make_client() as client:
+                robots = _Robots(client, get_settings().user_agent)
+                if robots.allowed(url):
+                    ir = fetch(client, url)
+                    if ir.status_code < 400:
+                        preferred = store_candidate(provider.id, ir.content, url + " (officieel logo)", "preferred")
+        except Exception as exc:  # noqa: BLE001 - dan de automatische zoektocht
+            log.warning("Officieel logo ophalen mislukt: %s", type(exc).__name__)
+    if not preferred:
+        try:
+            discover_candidates(provider.id, provider.website)
+        except (FetchError, Exception) as exc:  # noqa: BLE001
+            return {"status": "mislukt", "reason": str(exc)[:200] or type(exc).__name__}
     cands = [c for c in list_candidates(provider.id, provider.name) if c["score"] > 20 and c["kind"] != "upload"]
+    if preferred:
+        cands = [c for c in list_candidates(provider.id, provider.name) if c["name"] == preferred["name"]] or cands
     if not cands:
         return {"status": "geen_kandidaat", "reason": "Geen bruikbaar logo gevonden op de website"}
     best = cands[0]

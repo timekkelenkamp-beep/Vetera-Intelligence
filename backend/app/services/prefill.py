@@ -23,14 +23,51 @@ def rows() -> list[dict]:
             for x in getattr(prefill_data, k) if isinstance(x, dict)]
 
 
-def _product(db: Session, prov: Provider, seg: str, veh: str | None) -> Product | None:
+VEHICLE_NAMES = {"auto": "auto", "motor": "motor", "bromfiets": "bromfiets"}
+
+
+def ensure_vehicle_products(db: Session) -> int:
+    """Splits een oldtimerproduct per voertuigsoort (auto, motor, bromfiets) zoals de aanbieder ze verzekert.
+    Het bestaande product wordt het autoproduct; documenten en bevindingen blijven daar staan."""
+    made = 0
+    for name, vehicles in prefill_data.VEHICLES.items():
+        prov = db.scalars(select(Provider).where(Provider.name == name)).first()
+        if not prov:
+            continue
+        prods = [p for p in prov.products if (p.segment or "oldtimer") == "oldtimer" and p.canonical_product_id is None]
+        if not prods:
+            continue
+        have = {p.vehicle_category for p in prods}
+        base = next((p for p in prods if p.vehicle_category in ("meerdere", "auto")), prods[0])
+        if base.vehicle_category == "meerdere":
+            base.vehicle_category = "auto"
+            if base.name == "Oldtimerverzekering":
+                base.name = "Oldtimerverzekering auto"
+            audit(db, "product", base.id, "voertuig_vastgelegd", {"vehicle_category": "auto"}, "systeem")
+            have = {p.vehicle_category for p in prods}
+        for v in vehicles:
+            if v in have:
+                continue
+            np = Product(provider_id=prov.id, name=f"Oldtimerverzekering {VEHICLE_NAMES[v]}", vehicle_category=v,
+                         segment="oldtimer", url=base.url, status=base.status,
+                         notes=f"Aangemaakt omdat {prov.name} volgens de eigen documenten ook {v}s verzekert.")
+            db.add(np)
+            db.flush()
+            audit(db, "product", np.id, "aangemaakt", {"name": np.name, "bron": "voorvergelijking"}, "systeem")
+            made += 1
+    db.commit()
+    return made
+
+
+def _products(db: Session, prov: Provider, seg: str, veh: str | None) -> list[Product]:
+    """veh None = regel geldt voor alle voertuigen van dit segment; anders alleen dat voertuig."""
     prods = [p for p in prov.products if (p.segment or "oldtimer") == seg and p.canonical_product_id is None]
     if veh:
-        hit = next((p for p in prods if p.vehicle_category == veh), None) or next(
-            (p for p in prods if p.vehicle_category == "meerdere"), None)
-        if hit:
-            return hit
-    return next((p for p in prods if p.vehicle_category in ("auto", "meerdere")), prods[0] if prods else None)
+        hit = [p for p in prods if p.vehicle_category == veh] or [p for p in prods if p.vehicle_category == "meerdere"]
+        if not hit and veh == "auto" and len(prods) == 1:
+            hit = prods
+        return hit[:1]
+    return prods
 
 
 def _current_version(db: Session, url: str) -> DocumentVersion | None:
@@ -45,38 +82,44 @@ def _current_version(db: Session, url: str) -> DocumentVersion | None:
 def apply_prefill(db: Session) -> dict:
     from .documents import verify_quote
     feats = {f.key: f for f in db.scalars(select(Feature))}
+    out = {"created": 0, "existing": 0, "not_verified": 0, "missing_document": 0, "missing_product": 0,
+           "vehicle_products": ensure_vehicle_products(db)}
     provs = {p.name.lower(): p for p in db.scalars(select(Provider))}
-    out = {"created": 0, "existing": 0, "not_verified": 0, "missing_document": 0, "missing_product": 0}
     for r in rows():
         prov, feat = provs.get(r["p"].lower()), feats.get(r["f"])
         if not prov or not feat or r["st"] not in KNOWN_STATUSES:
             out["missing_product"] += 1
             continue
-        prod = _product(db, prov, r.get("seg") or "oldtimer", r.get("veh"))
-        if not prod:
+        prods = _products(db, prov, r.get("seg") or "oldtimer", r.get("veh"))
+        if not prods:
             out["missing_product"] += 1
             continue
         v = _current_version(db, r["url"])
         if not v:
             out["missing_document"] += 1
             continue
-        lv = r.get("lv") if r.get("lv") in COVERAGE_LEVELS else None
-        existing = db.scalars(select(Finding).where(
-            Finding.product_id == prod.id, Finding.feature_id == feat.id, Finding.is_current.is_(True),
-            Finding.coverage_level.is_(None) if lv is None else Finding.coverage_level == lv)).first()
-        if existing:
-            out["existing"] += 1  # nooit iets bestaands vervangen
-            continue
-        vq = verify_quote(db, v.id, None, r["q"])
-        if not vq["verified"]:
-            out["not_verified"] += 1
-            continue
-        db.add(Finding(product_id=prod.id, feature_id=feat.id, coverage_level=lv, status=r["st"],
-                       value_text=r.get("v"), value_number=r.get("n"),
-                       explanation=r.get("e") or "Voorvergelijking uit de officiële documenten; controleer de bron.",
-                       document_version_id=v.id, page_number=vq.get("page_number"), quote=r["q"], quote_verified=True,
-                       origin=ORIGIN, confidence="middel", review_status="te_beoordelen"))
-        out["created"] += 1
+        for prod in prods:
+            _apply_one(db, r, prod, feat, v, out, verify_quote)
     audit(db, "data", None, "voorvergelijking_toegepast", out, "systeem")
     db.commit()
     return out
+
+
+def _apply_one(db, r, prod, feat, v, out, verify_quote):
+    lv = r.get("lv") if r.get("lv") in COVERAGE_LEVELS else None
+    existing = db.scalars(select(Finding).where(
+        Finding.product_id == prod.id, Finding.feature_id == feat.id, Finding.is_current.is_(True),
+        Finding.coverage_level.is_(None) if lv is None else Finding.coverage_level == lv)).first()
+    if existing:
+        out["existing"] += 1  # nooit iets bestaands vervangen
+        return
+    vq = verify_quote(db, v.id, None, r["q"])
+    if not vq["verified"]:
+        out["not_verified"] += 1
+        return
+    db.add(Finding(product_id=prod.id, feature_id=feat.id, coverage_level=lv, status=r["st"],
+                   value_text=r.get("v"), value_number=r.get("n"),
+                   explanation=r.get("e") or "Voorvergelijking uit de officiële documenten; controleer de bron.",
+                   document_version_id=v.id, page_number=vq.get("page_number"), quote=r["q"], quote_verified=True,
+                   origin=ORIGIN, confidence="middel", review_status="te_beoordelen"))
+    out["created"] += 1
