@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Lock, Save, CheckCircle2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { VehicleIcon } from "@/components/VehicleIcon";
 import { Button, Card, Loading, Notice, PageHeader } from "@/components/ui/primitives";
 
 type Choice = { label: string; status: string; value: string };
@@ -97,7 +98,7 @@ export default function VeteraProfile() {
         <span className="text-[13px] font-medium text-ink-muted">Geldt voor</span>
         {["alle", ...oldtimer.map((p) => p.vehicle_category)].map((v) => (
           <button key={v} onClick={() => setScope(v)} className={cn("h-8 rounded-[10px] px-3 text-[13px] font-semibold ring-1", scope === v ? "bg-ink text-white ring-ink" : "bg-white text-ink-soft ring-line hover:bg-surface")}>
-            {v === "alle" ? "Alle voertuigen" : VEH[v]}
+            <span className="flex items-center gap-1.5">{v !== "alle" && <VehicleIcon kind={v} className="h-4 w-4" />}{v === "alle" ? "Alle voertuigen" : VEH[v]}</span>
           </button>
         ))}
       </div>

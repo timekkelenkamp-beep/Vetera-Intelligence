@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { cn, relative } from "@/lib/utils";
 import { COVERAGE_LEVELS } from "@/lib/labels";
 import { useRole } from "@/lib/role";
+import { VehicleIcon, VEHICLE_LABEL } from "@/components/VehicleIcon";
 import { ProviderLogo, SourceRef } from "@/components/common";
 import { Button, Card, EmptyState, Loading, Notice } from "@/components/ui/primitives";
 
@@ -19,7 +20,7 @@ function VehiclePicker({ value, onChange }: { value: string; onChange: (v: strin
       {["auto", "motor", "bromfiets"].map((k) => (
         <button key={k} role="tab" aria-selected={value === k} onClick={() => onChange(k)}
           className={cn("h-8 rounded-[10px] px-3 text-[13px] font-semibold transition-colors", value === k ? "bg-[#2a78d6] text-white" : "text-ink-muted hover:bg-surface hover:text-ink")}>
-          {({ auto: "Auto", motor: "Motor", bromfiets: "Bromfiets" } as Record<string, string>)[k]}
+          <span className="flex items-center gap-1.5"><VehicleIcon kind={k} className="h-5 w-5" />{VEHICLE_LABEL[k]}</span>
         </button>
       ))}
     </div>

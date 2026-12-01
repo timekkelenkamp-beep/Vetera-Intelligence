@@ -1,4 +1,7 @@
 import * as React from "react";
+import { VehicleIcon, VEHICLE_LABEL } from "@/components/VehicleIcon";
+
+const VEHICLE_OPTIONS = ["auto", "motor", "bromfiets"].map((v) => ({ value: v, label: <><VehicleIcon kind={v} className="h-4 w-4" />{VEHICLE_LABEL[v]}</> }));
 import { useRole } from "@/lib/role";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -71,7 +74,7 @@ export default function Conditions() {
             <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-line pb-3">
               <span className="text-[12.5px] font-medium text-ink-muted">Voertuig</span>
               <Segmented value={vehicle} onChange={(v) => { setVehicle(v); setParams((p) => { p.set("vehicle", v); p.delete("products"); return p; }); }}
-                options={[{ value: "auto", label: "Auto" }, { value: "motor", label: "Motor" }, { value: "bromfiets", label: "Bromfiets" }]} />
+                options={VEHICLE_OPTIONS} />
             </div>
             {role === "teamleider" && (
               <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-line pb-3">

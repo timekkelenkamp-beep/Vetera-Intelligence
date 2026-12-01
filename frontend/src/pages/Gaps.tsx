@@ -1,4 +1,7 @@
 import * as React from "react";
+import { VehicleIcon, VEHICLE_LABEL } from "@/components/VehicleIcon";
+
+const VEHICLE_OPTIONS = ["auto", "motor", "bromfiets"].map((v) => ({ value: v, label: <><VehicleIcon kind={v} className="h-4 w-4" />{VEHICLE_LABEL[v]}</> }));
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -44,7 +47,7 @@ export default function Gaps() {
         </Card>
       )}
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Segmented value={vehicle} onChange={setVehicle} options={[{ value: "auto", label: "Auto" }, { value: "motor", label: "Motor" }, { value: "bromfiets", label: "Bromfiets" }]} />
+        <Segmented value={vehicle} onChange={setVehicle} options={VEHICLE_OPTIONS} />
         <label className="flex items-center gap-2 text-[13px] font-medium"><input type="checkbox" className="h-4 w-4 accent-[#00866f]" checked={onlyCore} onChange={(e) => setOnlyCore(e.target.checked)} /> Alleen kernkenmerken</label>
       </div>
       {!cols.length ? <Card><EmptyState title="Nog geen aanbieders" /></Card> : (
