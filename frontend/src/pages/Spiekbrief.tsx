@@ -13,6 +13,8 @@ export default function Spiekbrief() {
   const [params] = useSearchParams();
   const vehicle = params.get("v") || "auto";
   const level = params.get("level") || "";
+  const persona = params.get("k") || "";
+  const cheat = useQuery({ queryKey: ["sales-cheat", Number(id), vehicle, persona, level], queryFn: () => api.get(`/sales/cheat/${id}`, { vehicle, persona: persona || undefined, level: level || undefined }), retry: false });
   const { data } = useQuery({ queryKey: ["talkcard", Number(id), level, vehicle, "oldtimer"],
     queryFn: () => api.get(`/insights/talkcard/${id}`, { level: level || undefined, vehicle }) });
   if (!data) return <Loading />;
@@ -62,7 +64,35 @@ export default function Spiekbrief() {
           {data.answers.map((a: any, i: number) => <p key={i} className="mb-2 text-[13px]"><b>{a.claim}</b> {a.answer}</p>)}
         </section>
       )}
-      <p className="mt-6 text-[11px] text-ink-muted">Alleen aantoonbare verschillen uit de openbare voorwaarden. Onbekend betekent: nog niet vastgesteld. Interne informatie voor adviseurs van Vetera.</p>
+      {cheat.data && (
+        <>
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <section className="break-inside-avoid">
+              <h2 className="mb-2 text-[15px] font-extrabold text-[#4b32b8]">Stel deze vragen</h2>
+              <ol className="list-decimal space-y-1.5 pl-5 text-[13px]">{cheat.data.questions.map((q: any) => <li key={q.key}>“{q.q}” <span className="text-ink-faint">({q.tag === "kans" ? "kans" : "let op"}: {q.facts.map((f: any) => f.feature.toLowerCase()).join(", ")})</span></li>)}</ol>
+            </section>
+            <section className="break-inside-avoid">
+              <h2 className="mb-2 text-[15px] font-extrabold text-[#00866f]">Sterkste punten</h2>
+              <ul className="space-y-1.5 text-[13px]">{cheat.data.strengths.map((x: any) => <li key={x.feature}><b>{x.feature}</b>: Vetera {x.vetera}; {name} {x.other}{x.careful ? " *" : ""}</li>)}</ul>
+              {cheat.data.honest && <p className="mt-3 rounded-lg bg-[#fff1ef] p-2 text-[13px] text-[#9b2620]"><b>Eerlijk punt:</b> {cheat.data.honest.feature}: bij {name} {cheat.data.honest.other}, bij Vetera {cheat.data.honest.vetera}. Vraag: speelt dit voor de klant?</p>}
+            </section>
+          </div>
+          <section className="mt-6 break-inside-avoid">
+            <h2 className="mb-2 text-[15px] font-extrabold text-[#c76a12]">Meest gehoorde bezwaren</h2>
+            {cheat.data.objections.map((o: any) => (
+              <p key={o.key} className="mb-2 text-[13px]"><b>“{o.says}”</b>{o.heard ? <span className="text-ink-faint"> ({o.heard}× gehoord)</span> : null} {o.script || o.answer}</p>
+            ))}
+          </section>
+          {cheat.data.scenario && (
+            <section className="mt-6 break-inside-avoid rounded-xl bg-[#f6f0fc] p-4">
+              <h2 className="mb-1 text-[15px] font-extrabold text-[#7a32ad]">Schadeverhaal: {cheat.data.scenario.title}</h2>
+              <p className="text-[13px] italic">“{cheat.data.scenario.story}”</p>
+              <ul className="mt-1 text-[12.5px]">{cheat.data.scenario.rows.map((r: any) => <li key={r.feature}>{r.feature}: Vetera {r.vetera} · {name} {r.other}</li>)}</ul>
+            </section>
+          )}
+        </>
+      )}
+      <p className="mt-6 text-[11px] text-ink-muted">* bron nog niet door een mens gecontroleerd: zeg ‘volgens onze gegevens’. De polisvoorwaarden zijn leidend. Alleen aantoonbare verschillen uit de openbare voorwaarden. Onbekend betekent: nog niet vastgesteld. Interne informatie voor adviseurs van Vetera.</p>
     </div>
   );
 }

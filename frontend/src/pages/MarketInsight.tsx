@@ -24,7 +24,7 @@ export default function MarketInsight() {
       <Tabs value={tab} onValueChange={(t) => setParams({ tab: t }, { replace: true })} tabs={[
         { value: "klanttypes", label: "Per klanttype" }, { value: "standaard", label: "Marktstandaard" },
         { value: "verlies", label: "Waarom verliezen we" }, { value: "ontwikkeling", label: "Marktontwikkeling" },
-        { value: "documenten", label: "Ontbrekende documenten" }, { value: "weging", label: "Weging" },
+        { value: "documenten", label: "Ontbrekende documenten" }, { value: "weging", label: "Weging" }, { value: "bezwaren", label: "Bezwaren" },
       ]}>
         <TabPanel value="klanttypes"><Personas vehicle={vehicle} /></TabPanel>
         <TabPanel value="standaard"><Standard vehicle={vehicle} /></TabPanel>
@@ -32,6 +32,7 @@ export default function MarketInsight() {
         <TabPanel value="ontwikkeling"><Trends /></TabPanel>
         <TabPanel value="documenten"><MissingDocs /></TabPanel>
         <TabPanel value="weging"><Weights /></TabPanel>
+        <TabPanel value="bezwaren"><ObjectionBoard /></TabPanel>
       </Tabs>
     </div>
   );
@@ -252,6 +253,55 @@ function Weights() {
           ))}
         </Card>
       ))}
+    </div>
+  );
+}
+
+/** Welke bezwaren horen adviseurs, hoe vaak blijft de klant, en welke antwoorden zet de teamleider vast. */
+function ObjectionBoard() {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ["sales-stats"], queryFn: () => api.get<any[]>("/sales/stats") });
+  const [draft, setDraft] = React.useState<{ key: string; text: string } | null>(null);
+  if (!data) return <Loading />;
+  const refresh = () => qc.invalidateQueries({ queryKey: ["sales-stats"] });
+  const status = async (id: number, s: string) => { try { await api.patch(`/sales/scripts/${id}`, { status: s }); refresh(); } catch (e: any) { toast.error(e.message); } };
+  const add = async () => {
+    if (!draft) return;
+    try { const r = await api.post("/sales/scripts", { objection_key: draft.key, text: draft.text, author: "teamleider" }); await api.patch(`/sales/scripts/${r.id}`, { status: "goedgekeurd" }); setDraft(null); refresh(); toast.success("Vastgezet"); } catch (e: any) { toast.error(e.message); }
+  };
+  return (
+    <div className="space-y-4">
+      <p className="text-[13px] text-ink-muted">Bezwaren uit de Gesprekscoach, met hoe vaak de klant daarna bij Vetera bleef of koos. Zet antwoorden die werken vast: adviseurs zien ze dan bovenaan bij dat bezwaar.</p>
+      <Card className="divide-y divide-line">
+        {data.map((o) => (
+          <div key={o.key} className="px-5 py-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="min-w-[200px] flex-1 text-[14px] font-bold">{o.label}</div>
+              <div className="text-[12.5px] text-ink-muted tabular">{o.used}× gebruikt · {o.kept} behouden · {o.lost} verloren</div>
+              <div className="w-[140px]">
+                {o.rate == null ? <span className="text-[12px] text-ink-faint">nog geen afloop</span> : (
+                  <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded-full bg-surface"><div className="h-2 rounded-full bg-[#00a383]" style={{ width: `${o.rate}%` }} /></div><b className="text-[12.5px] tabular">{o.rate}%</b></div>
+                )}
+              </div>
+              <button onClick={() => setDraft(draft?.key === o.key ? null : { key: o.key, text: "" })} className="text-[12.5px] font-semibold text-accent hover:underline">Antwoord vastzetten</button>
+            </div>
+            {o.scripts.map((s: any) => (
+              <div key={s.id} className="mt-2 flex flex-wrap items-start gap-2 rounded-[10px] bg-surface px-3 py-2 text-[13px]">
+                <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", s.status === "goedgekeurd" ? "bg-[#e3f7f1] text-[#00775f]" : "bg-[#fff1d9] text-[#9a6300]")}>{s.status === "goedgekeurd" ? "vastgezet" : "voorstel"}</span>
+                <span className="min-w-0 flex-1">“{s.text}”{s.author && <span className="text-ink-faint"> ({s.author})</span>}</span>
+                {s.status !== "goedgekeurd" && <button onClick={() => status(s.id, "goedgekeurd")} className="font-semibold text-[#00775f] hover:underline">Vastzetten</button>}
+                <button onClick={() => status(s.id, "afgewezen")} className="font-semibold text-[#c0332b] hover:underline">{s.status === "goedgekeurd" ? "Weghalen" : "Afwijzen"}</button>
+              </div>
+            ))}
+            {draft?.key === o.key && (
+              <div className="mt-2 flex gap-2">
+                <input autoFocus value={draft?.text || ""} onChange={(e) => setDraft({ key: o.key, text: e.target.value })} placeholder="Het antwoord dat adviseurs bovenaan zien" aria-label="Antwoord" className="h-9 flex-1 rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" />
+                <button onClick={add} className="rounded-[10px] bg-[#00866f] px-3 text-[13px] font-bold text-white">Opslaan</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </Card>
     </div>
   );
 }

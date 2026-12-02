@@ -604,3 +604,84 @@ distributeurs. Geef alleen partijen waarvan je een bron-URL hebt gevonden. Noem 
         added.append(prov.id)
     db.commit()
     return {"analysis_id": analysis.id, "added": added, "cost_eur": analysis.cost_estimate}
+
+
+# ---------------------------------------------------------------- gesprekscoach: rollenspel en vervolgmail
+ROLEPLAY_SCHEMA = obj({
+    "reply": STR,
+    "feedback": obj({"good": arr(STR), "missed": arr(obj({"text": STR, "refs": arr(STR)})), "unsupported_claims": arr(STR),
+                     "tip": STR}),
+})
+
+
+def _pair_context(db: Session, provider_id: int, vehicle: str | None, keys: list[str] | None = None):
+    from .roles import _main_product
+    from .insights import _vetera_product
+    prov = db.get(Provider, provider_id)
+    if not prov or prov.is_reference:
+        raise ValueError("Kies een concurrent.")
+    other = _main_product(db, prov, vehicle, "oldtimer")
+    ref = _vetera_product(db, vehicle)
+    if not other or not ref:
+        raise ValueError("Nog geen product van deze aanbieder of van Vetera vastgelegd.")
+    ctx = ContextBuilder(db)
+    q = select(Finding).where(Finding.product_id.in_([ref.id, other.id]), Finding.is_current.is_(True),
+                              Finding.status.in_(list(KNOWN_STRICT)))
+    if keys:
+        q = q.join(Feature, Feature.id == Finding.feature_id).where(Feature.key.in_(keys))
+    for f in db.scalars(q):
+        ctx.add_finding(f)
+    return prov, ref, other, ctx
+
+
+def roleplay(db: Session, provider_id: int, vehicle: str | None, persona: str | None, messages: list[dict],
+             finish: bool, dry_run: bool) -> dict:
+    """Oefengesprek: de AI speelt een klant die nu bij een concurrent zit, en geeft op verzoek feedback als coach."""
+    from .weighing import PERSONAS
+    prov, ref, other, ctx = _pair_context(db, provider_id, vehicle)
+    hint = PERSONAS[persona]["hint"] if persona in PERSONAS else "een gewone liefhebber"
+    system = BASE_RULES + f"""
+Je helpt een adviseur van Vetera oefenen. Je speelt een klant die nu verzekerd is bij {prov.name}. Profiel van de
+klant: {hint}. Je bent vriendelijk maar kritisch. Breng in de loop van het gesprek twee tot drie bezwaren in die passen
+bij de echte verschillen in de gegevens (bijvoorbeeld een punt waar {prov.name} ruimer is, de prijs, of 'ik zit er al
+jaren'). Antwoord in 'reply' als klant, in één tot drie korte zinnen, in de spreektaal van een klant. Verzin geen
+feiten over verzekeraars; noem als klant alleen wat in de gegevens staat of wat een klant redelijkerwijs zou zeggen.
+""" + ("""Het gesprek is afgelopen. Laat 'reply' leeg. Geef in 'feedback' als coach: wat ging goed (good), welke sterke
+punten van Vetera de adviseur miste met bron-id's (missed), welke beweringen van de adviseur niet door de gegevens
+worden gesteund of te stellig waren (unsupported_claims), en één concrete tip.""" if finish else
+       "Laat alle velden in 'feedback' leeg (lege lijsten en lege tip).")
+    turns = [{"role": "klant" if m.get("role") == "klant" else "adviseur", "text": str(m.get("text") or "")[:600]}
+             for m in (messages or [])][-20:]
+    transcript = "\n".join(f"{t['role'].upper()}: {t['text']}" for t in turns) or "(het gesprek begint; open als klant)"
+    user = f"Gegevens over Vetera en {prov.name}:\n{ctx.render()}\n\nGesprek tot nu toe:\n{transcript}"
+    if dry_run:
+        return {"preview": build_preview(db, "oefenen", system, user, ctx.summary(), expected_output_tokens=800)}
+    data, analysis = run_structured(db, kind="oefenen", system=system, user_text=user, schema=ROLEPLAY_SCHEMA,
+                                    sent_summary=ctx.summary(), max_tokens=3000)
+    fb = data.get("feedback") or {}
+    for m in fb.get("missed", []):
+        m["evidence"] = [ctx.items[r] for r in m.get("refs", []) if r in ctx.items]
+    return {"reply": data.get("reply", ""), "feedback": fb if finish else None, "cost_eur": analysis.cost_estimate}
+
+
+FOLLOWUP_SCHEMA = obj({"subject": STR, "body": STR, "refs": arr(STR)})
+
+
+def followup_mail(db: Session, provider_id: int, vehicle: str | None, keys: list[str], draft: str, dry_run: bool) -> dict:
+    """Herschrijf de vervolgmail vriendelijk en kort. De naam van de klant blijft een plaatshouder ({naam})."""
+    from .sales import POLICY_NOTE, tone_check
+    prov, ref, other, ctx = _pair_context(db, provider_id, vehicle, keys or None)
+    draft = (draft or "")[:4000]
+    system = BASE_RULES + f"""
+Herschrijf de conceptmail van een adviseur van Vetera aan een klant na een gesprek: vriendelijk, persoonlijk en kort
+(maximaal 150 woorden). Gebruik alleen feiten uit de gegevens en zet de gebruikte bron-id's in 'refs'. Zeg niets
+negatiefs over {prov.name} of andere verzekeraars en noem hen niet bij naam. Geen garanties of absolute claims.
+Laat de plaatshouders {{naam}} en {{adviseur}} letterlijk staan. Eindig de tekst met: '{POLICY_NOTE}'"""
+    user = f"Gegevens:\n{ctx.render()}\n\nConceptmail:\n{draft}"
+    if dry_run:
+        return {"preview": build_preview(db, "vervolgmail", system, user, ctx.summary(), expected_output_tokens=600)}
+    data, analysis = run_structured(db, kind="vervolgmail", system=system, user_text=user, schema=FOLLOWUP_SCHEMA,
+                                    sent_summary=ctx.summary(), max_tokens=2000)
+    body = data.get("body", "")
+    return {"subject": data.get("subject", ""), "body": body, "warnings": tone_check(body),
+            "unsupported": [r for r in data.get("refs", []) if r not in ctx.items], "cost_eur": analysis.cost_estimate}

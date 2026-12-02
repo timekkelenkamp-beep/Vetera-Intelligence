@@ -161,3 +161,15 @@ def job_status(job_id: int, db: Session = Depends(get_db)):
     from ..models import Job
     j = get_or_404(db, Job, job_id, "Taak")
     return to_dict(j)
+
+
+@router.post("/roleplay")
+def roleplay(data: dict, db: Session = Depends(get_db)):
+    return _run(ai_tasks.roleplay, db, int(data.get("provider_id") or 0), data.get("vehicle") or "auto", data.get("persona"),
+                data.get("messages") or [], bool(data.get("finish")), bool(data.get("dry_run")))
+
+
+@router.post("/followup-mail")
+def followup_mail(data: dict, db: Session = Depends(get_db)):
+    return _run(ai_tasks.followup_mail, db, int(data.get("provider_id") or 0), data.get("vehicle") or "auto",
+                [str(k) for k in (data.get("keys") or [])][:12], data.get("draft") or "", bool(data.get("dry_run")))

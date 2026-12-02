@@ -175,13 +175,14 @@ def quiz(vehicle: str = "auto", n: int = 8, db: Session = Depends(get_db)):
 @router.post("/quiz/results")
 def quiz_save(data: dict, db: Session = Depends(get_db)):
     from ..services import roles
-    return _run(roles.quiz_save, db, data.get("name", ""), int(data.get("score", -1)), int(data.get("total", 0)))
+    return _run(roles.quiz_save, db, data.get("name", ""), int(data.get("score", -1)), int(data.get("total", 0)),
+                data.get("kind") or "quiz")
 
 
 @router.get("/quiz/board")
-def quiz_board(days: int = 90, db: Session = Depends(get_db)):
+def quiz_board(days: int = 90, kind: str = "quiz", db: Session = Depends(get_db)):
     from ..services import roles
-    return roles.quiz_board(db, days)
+    return roles.quiz_board(db, days, kind)
 
 
 @router.get("/review")

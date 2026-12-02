@@ -55,7 +55,7 @@ export function useAiAction<T = any>(endpoint: string, opts?: { onDone?: (r: T) 
 
 const KIND_LABEL: Record<string, string> = {
   vraag: "Onderzoeksvraag", extractie: "Voorwaardenanalyse van document", verkoop: "Verkoopargumenten", radar: "Verbeterradar",
-  dossier: "Verdiepend onderzoek", productonderzoek: "Automatisch onderzoek van de officiële website", opzoeken: "Aanbieder opzoeken op internet", wijziging: "Analyse van documentwijzigingen", ontdekking: "Concurrentieontdekking (webonderzoek)",
+  dossier: "Verdiepend onderzoek", productonderzoek: "Automatisch onderzoek van de officiële website", opzoeken: "Aanbieder opzoeken op internet", wijziging: "Analyse van documentwijzigingen", ontdekking: "Concurrentieontdekking (webonderzoek)", oefenen: "Oefengesprek (rollenspel)", vervolgmail: "Vervolgmail herschrijven",
 };
 const ITEM_LABEL: Record<string, string> = { finding: "bevindingen", premium: "premiewaarnemingen", page: "documentpagina's", text: "overzichten", document_pages: "documentpagina's", wijzigingen: "wijzigingen", bekende_aanbieders: "bekende aanbieders", aanbieder: "aanbieder", naam: "naam" };
 

@@ -570,6 +570,7 @@ class Mention(Base):
     reason: Mapped[str | None] = mapped_column(String(40))  # prijs|dekking|service|overig
     outcome: Mapped[str | None] = mapped_column(String(20))  # behouden|verloren|onbekend
     argument: Mapped[str | None] = mapped_column(String(80))  # kenmerk-key van het gebruikte argument, of 'prijs'/'geen'
+    objection: Mapped[str | None] = mapped_column(String(80))  # bezwaar-key uit de gesprekscoach (bijv. 'prijs', 'kenmerk:dek_diefstal')
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
 
 
@@ -580,4 +581,16 @@ class QuizResult(Base):
     name: Mapped[str] = mapped_column(String(60), index=True)
     score: Mapped[int] = mapped_column(Integer)
     total: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(20), default="quiz", server_default="quiz")  # quiz|bezwaren
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+
+
+class ObjectionScript(Base):
+    """Een antwoord op een bezwaar dat in gesprekken werkte: voorgesteld door een adviseur, vastgezet door de teamleider."""
+    __tablename__ = "objection_scripts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    objection_key: Mapped[str] = mapped_column(String(80), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    author: Mapped[str | None] = mapped_column(String(60))
+    status: Mapped[str] = mapped_column(String(20), default="voorstel")  # voorstel|goedgekeurd|afgewezen
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)

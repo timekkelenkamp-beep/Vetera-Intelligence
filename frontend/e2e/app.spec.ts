@@ -152,3 +152,22 @@ test("marktinzicht (alle tabbladen) en prijscheck tonen zonder fouten", async ({
   await expect(page.getByRole("heading", { name: "Prijscheck" })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("gesprekscoach (alle fasen), oefenen en bezwaren-tab tonen zonder fouten", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/gesprek");
+  await expect(page.getByRole("heading", { name: "Gesprekscoach" })).toBeVisible();
+  await expect(page.getByText("Kies eerst de verzekeraar van de klant")).toBeVisible();
+  await page.getByRole("button", { name: /Ontdekken/ }).click();
+  await expect(page.getByText(/Hoeveel kilometer rijdt u/)).toBeVisible();
+  await page.getByRole("button", { name: "Meer dan 7.500" }).click();
+  await expect(page.getByText(/Telt voor deze klant/)).toBeVisible();
+  await page.goto("/oefenen");
+  await expect(page.getByRole("heading", { name: "Oefenen" })).toBeVisible();
+  await page.getByRole("tab", { name: "Rollenspel (AI)" }).click();
+  await expect(page.getByRole("button", { name: /Start oefengesprek/ })).toBeDisabled();
+  await page.goto("/marktinzicht?tab=bezwaren");
+  await expect(page.getByText("Het is goedkoper")).toBeVisible();
+  expect(errors).toEqual([]);
+});

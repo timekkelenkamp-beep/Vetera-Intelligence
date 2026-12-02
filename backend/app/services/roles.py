@@ -642,22 +642,22 @@ def quiz(db: Session, vehicle: str = "auto", n: int = 8, seed: int | None = None
     return out
 
 
-def quiz_save(db: Session, name: str, score: int, total: int) -> dict:
+def quiz_save(db: Session, name: str, score: int, total: int, kind: str = "quiz") -> dict:
     from ..models import QuizResult
     name = (name or "").strip()[:60]
     if not name or total <= 0 or not 0 <= score <= total:
         raise ValueError("Naam, score en aantal vragen zijn verplicht")
-    r = QuizResult(name=name, score=score, total=total)
+    r = QuizResult(name=name, score=score, total=total, kind=kind if kind in ("quiz", "bezwaren") else "quiz")
     db.add(r)
     db.commit()
     return {"id": r.id, "name": r.name, "score": r.score, "total": r.total}
 
 
-def quiz_board(db: Session, days: int = 90) -> list[dict]:
+def quiz_board(db: Session, days: int = 90, kind: str = "quiz") -> list[dict]:
     from ..models import QuizResult
     since = datetime.now() - timedelta(days=days)
     rows: dict[str, dict] = {}
-    for r in db.scalars(select(QuizResult).where(QuizResult.created_at >= since).order_by(QuizResult.created_at)):
+    for r in db.scalars(select(QuizResult).where(QuizResult.created_at >= since, QuizResult.kind == kind).order_by(QuizResult.created_at)):
         x = rows.setdefault(r.name.lower(), {"name": r.name, "rounds": 0, "best": 0, "score": 0, "total": 0, "last": None})
         x["rounds"] += 1
         x["score"] += r.score

@@ -278,3 +278,45 @@ Uitzetten: `VETERA_AUTO_BACKUP=false`.
   Vastgelegd als ‘proefberekening’. Altijd handmatig: de app vraagt nooit zelf offertes op en schat nooit.
 - Aanbieders die langer dan zes maanden niet zijn nagerekend, zijn gemarkeerd. Via ‘Prijs vs dekking’ ga je naar de
   positioneringsgrafiek.
+
+## Gesprekscoach (menu → Gesprekscoach, of ‘Gesprekscoach’ op de gesprekskaart)
+Het salesgesprek in vijf stappen. Kies eerst bij welke verzekeraar de klant nu zit.
+- **De klant zegt…** (balk bovenaan, werkt in elke stap): typ wat de klant zegt, bijv. ‘bij ASR is het goedkoper’ of
+  ‘daar is diefstal beter geregeld’. De coach herkent het bezwaar (en de concurrent) en toont het antwoord.
+- **1. Opening**: openingszin, de sterkste punten tegenover deze concurrent en het ene punt waar je eerlijk moet zijn.
+- **2. Ontdekken**: vragen over de situatie van de klant (km, circuit, stalling, waarde, pech …). Vragen waar Vetera
+  ruimer is staan bovenaan (‘kans’); waar de concurrent ruimer is staat ‘let op’. Je klikt het antwoord aan: de coach
+  kiest dan zelf het klanttype, en wat niet speelt, valt weg als argument.
+- **3. Vergelijken**: wat je vertelt (sterk voor déze klant) en wat je eerlijk benoemt, met bronnen. Daaronder:
+  - **Prijsbezwaar omrekenen**: jaarpremies invullen (of mediaan uit vastgelegde offertes) → verschil per maand en
+    week, wat het eigen risico bij één schade scheelt, en wat de klant voor het verschil krijgt. Er wordt niets geschat.
+  - **Schadeverhalen**: herkenbare voorbeelden (diefstal uit de carport, motor loopt vast, total loss, clubdag op het
+    circuit …) met per onderdeel hoe Vetera en de concurrent het regelen. Altijd gelabeld als voorbeeld.
+- **4. Bezwaren (bezwarenbank)**: vaste bezwaren (goedkoper, dekking beter, al jaren klant, gedoe, nadenken, club,
+  ‘Vetera ken ik niet’) en per kenmerk ‘daar is … beter’. Elk antwoord in vier stappen: erkennen, vragen,
+  onderbouwen, voorstel. Per kenmerk is het antwoord altijd eerlijk:
+  - Vetera ruimer → feit met bron;
+  - gelijk → ‘geen reden om te kiezen’;
+  - concurrent ruimer → erkennen, ‘speelt dit voor u?’ en een tegenwicht;
+  - onbekend → ‘ik zoek het uit’, met de knop **Uitzoeken** (melding aan de teamleider).
+  Antwoorden die de teamleider heeft vastgezet staan bovenaan. Heb je een antwoord dat werkte, dan stel je het met
+  **Mijn antwoord werkte: voorstellen** voor.
+- **5. Afsluiten**: voorstellen voor de volgende stap, een **vervolgmail** (naam van de klant blijft lokaal en gaat
+  niet naar AI; optioneel ‘Vriendelijker (AI)’ met preview), een live **tooncontrole** (geen garanties, geen ‘alles
+  gedekt’, niet afgeven op concurrenten, ‘de polisvoorwaarden zijn leidend’), en **Hoe liep het af?**: bezwaar,
+  argument en afloop vastleggen, zonder persoonsgegevens.
+
+## Spiekbrief per concurrent
+De spiekbrief (printbaar) bevat nu ook de drie beste vragen, de sterkste punten, het eerlijke punt, de meest gehoorde
+bezwaren met antwoord (of het vastgezette antwoord) en een schadeverhaal.
+
+## Oefenen (Meer → Oefenen)
+- **Bezwarenquiz** (zonder AI): ‘de klant zegt …’, kies de beste reactie. Met feitenvragen (is Vetera ruimer, gelijk,
+  de concurrent ruimer of onbekend?) en gespreksvragen (geen druk, niet afgeven, niet ‘alles gedekt’). Eigen ranglijst.
+- **Rollenspel (AI)**: de AI speelt een klant die bij de gekozen concurrent zit (optioneel met klanttype) en brengt
+  bezwaren in die passen bij de echte verschillen. Eerst preview met kostenraming. ‘Afronden + feedback’ geeft wat goed
+  ging, wat je miste (met bron) en welke beweringen niet onderbouwd waren.
+
+## Teamleider: Marktinzicht → Bezwaren
+Per bezwaar hoe vaak het gebruikt is en hoe vaak de klant daarna bleef of koos. Voorstellen van adviseurs vastzetten of
+afwijzen, of zelf een antwoord vastzetten (de tooncontrole weigert garanties en absolute claims).

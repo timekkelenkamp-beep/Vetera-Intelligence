@@ -11,6 +11,8 @@ import Quiz from "./pages/Quiz";
 import Review from "./pages/Review";
 import MarketInsight from "./pages/MarketInsight";
 import PriceCheck from "./pages/PriceCheck";
+import SalesCoach from "./pages/SalesCoach";
+import Practice from "./pages/Practice";
 import Klantadvies from "./pages/Klantadvies";
 import Spiekbrief from "./pages/Spiekbrief";
 import Dashboard from "./pages/Dashboard";
@@ -92,6 +94,8 @@ export default function App() {
               <Route path="/quiz" element={<Quiz />} />
               <Route path="/marktinzicht" element={<MarketInsight />} />
               <Route path="/prijscheck" element={<PriceCheck />} />
+              <Route path="/gesprek" element={<SalesCoach />} />
+              <Route path="/oefenen" element={<Practice />} />
               <Route path="/beoordelen" element={<Review />} />
               <Route path="/onderzoek" element={<Research />} />
               <Route path="/concurrenten" element={<Competitors />} />

@@ -9,7 +9,7 @@
   --accent-soft: rgba(0, 134, 111, 0.12);
   --accent-ink: #006a58;
   --app-bg: #f3f2f9;
-  --mix-base: white; --mix-ink: black;
+  --mix-base: white; --mix-ink: black; --lift: 0%;
   --ink: 29 27 46; --ink-soft: 63 60 85; --ink-muted: 107 104 131; --ink-faint: 143 140 166;
   --surface: 243 242 249; --surface-raised: 255 255 255; --surface-sunken: 232 230 241;
   --line: rgba(29, 27, 46, 0.08); --line-strong: rgba(29, 27, 46, 0.15);
@@ -19,7 +19,7 @@
 /* Donkere modus: tokens omdraaien; vaste lichte vlakken (wit en pasteltinten) krijgen een donkere variant. */
 html.dark {
   --app-bg: #14131d;
-  --mix-base: #262536; --mix-ink: white;
+  --mix-base: #262536; --mix-ink: white; --lift: 45%;
   --ink: 236 235 245; --ink-soft: 205 203 222; --ink-muted: 160 157 184; --ink-faint: 124 121 148;
   --surface: 33 32 46; --surface-raised: 37 36 52; --surface-sunken: 26 25 37;
   --line: rgba(255, 255, 255, 0.08); --line-strong: rgba(255, 255, 255, 0.16);

@@ -2,7 +2,7 @@ import * as React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ThumbsUp, ThumbsDown, ArrowLeftRight, MessageCircleQuestion, Megaphone, ArrowRight, Rocket, FileText,
+import { ThumbsUp, ThumbsDown, ArrowLeftRight, MessageCircleQuestion, Megaphone, ArrowRight, Rocket, FileText, MessagesSquare,
   TrendingDown, TrendingUp, ShieldCheck, Sparkles, CheckCircle2, Search, ExternalLink, Bell } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn, relative } from "@/lib/utils";
@@ -319,7 +319,8 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer", person
           )}
           <OfferForm pid={pid} name={name} level={level} vehicle={vehicle} />
           <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
-            <Button size="sm" variant="primary" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => window.open(`/spiek/${pid}?v=${vehicle}${level ? `&level=${level}` : ""}`, "_blank")}>Spiekbrief</Button>
+            <Button size="sm" variant="primary" icon={<MessagesSquare className="h-3.5 w-3.5" />} onClick={() => nav(`/gesprek?c=${pid}${vehicle !== "auto" ? `&v=${vehicle}` : ""}${persona ? `&k=${persona}` : ""}`)}>Gesprekscoach</Button>
+            <Button size="sm" variant="outline" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => window.open(`/spiek/${pid}?v=${vehicle}${level ? `&level=${level}` : ""}`, "_blank")}>Spiekbrief</Button>
             <Button size="sm" variant="outline" onClick={() => nav(`/concurrenten/${pid}`)}>Alles over {name}</Button>
             {data.provider.website && <a href={data.provider.website} target="_blank" rel="noreferrer"><Button size="sm" variant="ghost" icon={<ExternalLink className="h-3.5 w-3.5" />}>Website</Button></a>}
           </div>

@@ -44,6 +44,13 @@ de backend op http://127.0.0.1:3000.
   0 = telt niet mee) en `IMPACT` (klanttaal). `compare_pair` geeft `score` (gewogen), `reliability` en per punt
   `weight`/`impact`/`hint`. `services/market.py`: klanttypes-ranglijst, marktstandaard (≥3 bekend), verliesanalyse,
   ontbrekende documenten, trends en `price_check` (frontend `pages/MarketInsight.tsx`, `pages/PriceCheck.tsx`).
+- `app/services/sales.py` (router `routers/sales.py`, `/api/sales`): Gesprekscoach. `DISCOVERY` (ontdekvragen →
+  relevant/klanttype), `OBJECTIONS` + `objection()` (erkennen/vragen/onderbouwen/voorstel; per kenmerk via `_verdicts`:
+  vetera/concurrent/anders/gelijk/onbekend), `match_objection`, `price_context`, `SCENARIOS`, `cheat_sheet`, `closing`,
+  `tone_check`, `record` (`Mention.objection`), `objection_stats` + `ObjectionScript` (voorstel → goedgekeurd),
+  `practice_quiz` (`QuizResult.kind="bezwaren"`); migratie 0013. AI: `ai_tasks.roleplay` en `followup_mail` (dry_run).
+  Vangrail: onbekend nooit als 'niet verzekerd'; ongecontroleerde bron → `careful`; klantnaam niet opslaan/niet naar AI.
+  Frontend `pages/SalesCoach.tsx`, `pages/Practice.tsx`, tab Bezwaren in `MarketInsight.tsx`.
 - `app/services/`: documents (PDF, clausules, citaatverificatie, diff), premiums (vergelijkbaarheid), excel_import,
   analysis (matrix, scores, lokale verkoopargumenten/radar), ai_client + ai_tasks (Claude, structured outputs,
   bronvalidatie), monitor, logos, quality, reports.

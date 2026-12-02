@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from .config import PROJECT_DIR, get_settings
 from . import auth
-from .routers import ai, compare, documents, insights, premiums, products, providers, radar, reports, sources, startpack, system
+from .routers import ai, compare, documents, insights, premiums, products, providers, radar, reports, sources, sales, startpack, system
 from .services.migrate import upgrade_database
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -128,7 +128,7 @@ async def unhandled(request: Request, exc: Exception):
 
 
 app.include_router(auth.router)
-for r in (providers, products, documents, compare, premiums, sources, ai, radar, reports, system, insights, startpack):
+for r in (providers, products, documents, compare, premiums, sources, ai, radar, reports, system, insights, startpack, sales):
     app.include_router(r.router)
 
 
