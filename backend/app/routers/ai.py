@@ -10,7 +10,9 @@ from ..services import ai_tasks
 from ..services.ai_client import AVAILABLE_MODELS, AIBlocked, AIFailed, AIUnavailable, ai_status
 from ..services.common import get_or_404, to_dict
 
-router = APIRouter(prefix="/api/ai", tags=["ai"])
+from ..services.ai_guard import require_ai_code, required as ai_code_required
+
+router = APIRouter(prefix="/api/ai", tags=["ai"], dependencies=[Depends(require_ai_code)])
 
 
 def _run(fn, *a, **kw):
@@ -28,7 +30,7 @@ def _run(fn, *a, **kw):
 
 @router.get("/status")
 def status(db: Session = Depends(get_db)):
-    return {**ai_status(db), "models": AVAILABLE_MODELS}
+    return {**ai_status(db), "models": AVAILABLE_MODELS, "code_required": ai_code_required(db)}
 
 
 @router.post("/ask")

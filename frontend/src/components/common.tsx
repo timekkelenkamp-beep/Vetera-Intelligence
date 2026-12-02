@@ -41,7 +41,7 @@ export function FindingStatus({ status, compact }: { status?: string | null; com
 export function SourceRef({ versionId, page, quote, article, label, className }: { versionId?: number | null; page?: number | null; quote?: string | null; article?: string | null; label?: string; className?: string }) {
   const viewer = useSourceViewer();
   if (!versionId) return null;
-  return (
+  const btn = (
     <button
       onClick={(e) => {
         e.stopPropagation();
@@ -53,6 +53,11 @@ export function SourceRef({ versionId, page, quote, article, label, className }:
       {label || (page ? `p. ${page}${article ? ` · art. ${article}` : ""}` : "document")}
     </button>
   );
+  // Bij hover direct het citaat zien, zonder het document te openen
+  return quote ? (
+    <Tip content={<span className="block"><span className="italic">“{quote.length > 320 ? quote.slice(0, 320) + "…" : quote}”</span>
+      <span className="mt-1 block text-[10.5px] opacity-70">{page ? `pagina ${page} · ` : ""}klik om het document te openen</span></span>}>{btn}</Tip>
+  ) : btn;
 }
 
 export function VerifiedMark({ verified }: { verified?: boolean | null }) {

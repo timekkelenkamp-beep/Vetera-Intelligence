@@ -330,3 +330,31 @@ In de rol **Adviseur** staat alle AI uit, om tokens te sparen:
 - Alles zonder AI blijft werken: gesprekskaart, gesprekscoach, zoeken, verkoopkaart (lokaal), quiz.
 De rol wordt per browser gekozen; de harde grens op de kosten blijft het maandbudget en de limiet per verzoek in
 Instellingen.
+
+## Eén gespreksscherm, vraagtechniek en opvolgen (adviseur)
+- **Startpagina = gesprekscoach.** Logo's om de verzekeraar van de klant te kiezen (letters typen = zoeken, Enter = openen).
+  ‘Past deze klant?’ staat ernaast. ‘Volledige vergelijking’ bij Vergelijken toont de oude gesprekshulp (met offerte vastleggen).
+- **Vraagtechniek (SPIN + LSD).** Per vraag: open situatievraag, doorvraag, implicatievraag (wat als het misgaat?) en nutvraag
+  (hoe belangrijk is een oplossing?). De implicatie- en nutvraag verschijnen zodra het antwoord voor de klant telt.
+  ‘Kernvragen voor dit gesprek’ zijn de vragen waar het verschil met de concurrent zit; de rest staat per blok (Gebruik, Het voertuig,
+  Zekerheid). Na antwoorden maakt de coach de samenvatting: ‘Als ik het goed begrijp: … Klopt dat?’. Alle vragen gaan over de
+  situatie van de klant en bevatten geen beweringen over verzekeraars (getest).
+- **Sneltoetsen:** 1–5 stappen, B bezwaren, / ‘De klant zegt’.
+- **Telefoonstand:** opent de coach in een smal venster zonder menu (`/gesprek?…&tel=1`).
+- **Opvolgen:** terugbelafspraken met alleen een eigen referentie (moet cijfers bevatten; namen, adressen, telefoonnummers en
+  e-mailadressen worden geweigerd), datum, concurrent en bezwaar. ‘Vandaag terugbellen: N’ in de coach en het menu.
+- **Klantvergelijking (A4):** bijlage bij de vervolgmail in klanttaal; alleen punten met een door een mens vastgezette of
+  gecontroleerde bron, of een letterlijk geverifieerd citaat, aan beide kanten; eerlijk waar de ander ruimer is.
+- **Mijn voortgang:** eigen gesprekken, afloop, oefenscores en bijdragen; geen ranglijst.
+- **Menu per rol:** de adviseur ziet een kort menu zonder ‘Meer’. Rondleiding bij het eerste gebruik per rol (opnieuw via ‘?’ in de
+  bovenbalk); ‘?’ naast elke paginatitel met uitleg. Bron-hover toont het citaat.
+
+## Teamleider: werklijst, deze week, invulhulp en teamleidercode
+- **Werklijst** (`/werklijst`, ook op de startpagina): voorstellen van adviseurs, ‘Uitzoeken’-vragen, bezwaarantwoorden,
+  onbekende Vetera-gegevens, te controleren bevindingen, ontbrekende documenten, teamleidercode.
+- **Deze week:** gesprekken, behouden, vaakst gehoorde bezwaren, gewijzigde voorwaarden, nieuwe voorstellen.
+- **Invulhulp Vetera-gegevens:** vragen gesorteerd op hoeveel vergelijkingen ze van ‘onbekend’ naar een uitkomst brengen.
+- **Teamleidercode voor AI** (Instellingen → AI): de server weigert dan elke AI-aanroep (ook previews en
+  `/startpack/analyze`) zonder header `X-AI-Code`. Opgeslagen als gezouten PBKDF2-hash; wijzigen/verwijderen vraagt de oude
+  code en wordt gelogd. De lokale gesprekskaart (`use_ai: false`) blijft werken.
+- **Snelheid gemeten** op echte data (19 concurrenten): alle gespreks- en teamleider-endpoints 5–175 ms; geen extra cache nodig.

@@ -51,6 +51,15 @@ de backend op http://127.0.0.1:3000.
   `practice_quiz` (`QuizResult.kind="bezwaren"`); migratie 0013. AI: `ai_tasks.roleplay` en `followup_mail` (dry_run).
   Vangrail: onbekend nooit als 'niet verzekerd'; ongecontroleerde bron → `careful`; klantnaam niet opslaan/niet naar AI.
   Frontend `pages/SalesCoach.tsx`, `pages/Practice.tsx`, tab Bezwaren in `MarketInsight.tsx`.
+  Vraagtechniek: `SPIN` (open/probe/implication/payoff/summary/block), `TECHNIQUE`, `summarize`; opvolglijst `FollowUp`
+  (alleen referentie met cijfers, `_reference` weigert naam/adres/telefoon/e-mail), `my_progress` (geen ranglijst),
+  `client_sheet` (alleen vastgezette/gecontroleerde/geverifieerde gegevens); migratie 0014. Adviseur-start (`Home.tsx`) rendert
+  `SalesCoach embedded`; `?tel=1` = telefoonstand (App.tsx, zonder menu); `/klantvergelijking` is printweergave.
+- `app/services/teamlead.py`: `worklist`, `weekly`, `vetera_priorities` (invulhulp). `app/services/ai_guard.py`: teamleidercode
+  (`ai_code_hash`, nooit teruggeven in `/settings`); dependency op de ai-router en `/startpack/analyze`. Nieuwe AI-routes buiten
+  de ai-router altijd `dependencies=[Depends(require_ai_code)]` geven. Frontend stuurt `X-AI-Code` uit sessionStorage
+  (`lib/api.ts`), `AiCodeDialog` in `components/Tour.tsx` vraagt de code bij een 403. Rondleiding: `Tour` (localStorage
+  `vi-tour-<rol>`; e2e zet die vooraf), voornaam `useMyName` (`vi-name`). Menu per rol: `NAV_ADVISOR`; uitleg `MODULE_HELP`.
 - `app/services/`: documents (PDF, clausules, citaatverificatie, diff), premiums (vergelijkbaarheid), excel_import,
   analysis (matrix, scores, lokale verkoopargumenten/radar), ai_client + ai_tasks (Claude, structured outputs,
   bronvalidatie), monitor, logos, quality, reports.

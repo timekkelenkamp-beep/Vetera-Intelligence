@@ -94,6 +94,9 @@ def dashboard(db: Session = Depends(get_db)):
 @router.get("/settings")
 def get_settings_(db: Session = Depends(get_db)):
     s = all_settings(db)
+    s.pop("ai_code_hash", None)
+    from ..services.ai_guard import required
+    s["_ai_code"] = required(db)
     s["_models"] = AVAILABLE_MODELS
     s["_ai"] = ai_status(db)
     s["_paths"] = {"data_dir": str(get_settings().data_dir)}
@@ -363,3 +366,13 @@ def delete_data(data: dict, db: Session = Depends(get_db)):
     audit(db, "data", None, "verwijderd", {"categorie": what, "aantal": n})
     db.commit()
     return {"deleted": n}
+
+
+@router.post("/settings/ai-code")
+def ai_code(data: dict, db: Session = Depends(get_db)):
+    """Teamleidercode voor AI instellen, wijzigen of verwijderen (huidige code nodig als er een is)."""
+    from ..services import ai_guard
+    try:
+        return ai_guard.set_code(db, data.get("old"), data.get("new"))
+    except ValueError as exc:
+        raise HTTPException(403 if "klopt niet" in str(exc) else 422, str(exc)) from exc

@@ -23,6 +23,7 @@ export function useAiAction<T = any>(endpoint: string, opts?: { onDone?: (r: T) 
   const qc = useQueryClient();
   const allowed = useAiAllowed();
 
+  const pending = React.useRef<any>(null);
   const start = async (b: any) => {
     if (!allowed) { toast(AI_ROLE_MESSAGE); return; }
     setBusy(true);
@@ -31,11 +32,18 @@ export function useAiAction<T = any>(endpoint: string, opts?: { onDone?: (r: T) 
       setBody(b);
       setPreview(r.preview);
     } catch (e: any) {
+      if (e.status === 403 && String(e.message).startsWith("Teamleidercode")) { pending.current = b; return; }
       toast.error(e.message);
     } finally {
       setBusy(false);
     }
   };
+  // na het invullen van de teamleidercode de preview opnieuw proberen
+  React.useEffect(() => {
+    const on = () => { if (pending.current) { const b = pending.current; pending.current = null; start(b); } };
+    window.addEventListener("vi:ai-code-set", on);
+    return () => window.removeEventListener("vi:ai-code-set", on);
+  });
   const confirm = async () => {
     setBusy(true);
     try {

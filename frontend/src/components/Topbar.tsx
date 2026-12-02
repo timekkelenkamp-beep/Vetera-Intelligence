@@ -1,4 +1,4 @@
-import { Search, Headset, Users, Moon, Sun } from "lucide-react";
+import { Search, Headset, Users, Moon, Sun, HelpCircle } from "lucide-react";
 import { useTheme } from "@/lib/theme";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
@@ -36,6 +36,10 @@ export function Topbar({ onSearch }: { onSearch: () => void }) {
           <Search className="h-4 w-4" />
           <span className="flex-1 truncate">Zoek concurrent, kenmerk of document</span>
           <kbd className="rounded-md bg-surface px-1.5 font-sans text-[11px] text-ink-muted">{mac ? "⌘" : "Ctrl"} K</kbd>
+        </button>
+        <button onClick={() => window.dispatchEvent(new Event("vi:tour"))} aria-label="Uitleg en rondleiding" title="Uitleg en rondleiding"
+          className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-white text-ink-muted shadow-soft ring-1 ring-line hover:text-ink">
+          <HelpCircle className="h-[18px] w-[18px]" />
         </button>
         <button onClick={toggleTheme} aria-label={theme === "donker" ? "Lichte modus" : "Donkere modus"} title={theme === "donker" ? "Lichte modus" : "Donkere modus"}
           className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-white text-ink-muted shadow-soft ring-1 ring-line hover:text-ink">

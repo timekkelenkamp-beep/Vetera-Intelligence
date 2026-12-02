@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Document, Finding, Product, Provider
 from ..services import startpack as svc
+from ..services.ai_guard import require_ai_code
 from ..services.jobs import start_job
 
 router = APIRouter(prefix="/api/startpack", tags=["startpakket"])
@@ -39,7 +40,7 @@ def fetch(data: dict):
     return {"job_id": start_job("startpakket", svc.fetch_all, reset)}
 
 
-@router.post("/analyze")
+@router.post("/analyze", dependencies=[Depends(require_ai_code)])
 def analyze(data: dict, db: Session = Depends(get_db)):
     plan = svc.analysis_plan(db)
     if data.get("dry_run", True):

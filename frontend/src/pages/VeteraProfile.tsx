@@ -60,6 +60,8 @@ export default function VeteraProfile() {
   const targets = oldtimer.filter((p) => scope === "alle" || p.vehicle_category === scope);
   const first = targets[0];
   const finds = useQuery({ queryKey: ["findings", first?.id], queryFn: () => api.get<any[]>("/findings", { product_id: first!.id }), enabled: !!first });
+  const prio = useQuery({ queryKey: ["vetera-priorities", scope], queryFn: () => api.get("/insights/vetera-priorities", { vehicle: scope === "alle" ? "auto" : scope }) });
+  const gain = (key: string) => prio.data?.items?.find((x: any) => x.key === key)?.gain as number | undefined;
   const [answers, setAnswers] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState(false);
   React.useEffect(() => setAnswers({}), [scope]);
@@ -70,6 +72,11 @@ export default function VeteraProfile() {
   const current = (q: Q) => (finds.data || []).find((f) => f.feature_id === fid(q.key) && (f.coverage_level || "") === (q.level || "") && f.is_current !== false);
   const qid = (q: Q) => `${q.key}|${q.level || ""}`;
   const changed = QUESTIONS.filter((q) => (answers[qid(q)] ?? "") !== "");
+  // Invulhulp: eerst de velden die de meeste vergelijkingen van 'onbekend' naar een uitkomst brengen
+  const ordered = [...QUESTIONS].sort((a, b) => (gain(b.key) ?? -1) - (gain(a.key) ?? -1));
+  const topQs = ordered.filter((q) => (gain(q.key) ?? 0) > 0).slice(0, 5);
+  const topGain = [...new Set(topQs.map((q) => q.key))].reduce((n, k) => n + (gain(k) || 0), 0);
+  const nComp = prio.data?.competitors || 0;
 
   const save = async () => {
     setBusy(true);
@@ -86,7 +93,7 @@ export default function VeteraProfile() {
       }
       toast.success(`${changed.length} antwoord(en) opgeslagen voor ${targets.length} product(en)`);
       setAnswers({});
-      ["findings", "talkcard", "teamlead", "overview", "matrix"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      ["findings", "talkcard", "teamlead", "overview", "matrix", "vetera-priorities", "worklist"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
     } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
   };
 
@@ -102,14 +109,20 @@ export default function VeteraProfile() {
           </button>
         ))}
       </div>
+      {topQs.length > 0 && (
+        <Notice tone="info" className="mb-4" title={`Begin bovenaan: deze ${topQs.length} vragen halen ${topGain}× ‘onbekend’ weg`}>
+          Bij {nComp} concurrenten is dit al bekend, alleen van Vetera nog niet. Elke ingevulde vraag maakt die vergelijkingen compleet, in de gesprekscoach en bij Vergelijken.
+        </Notice>
+      )}
       <Card className="divide-y divide-line">
-        {QUESTIONS.map((q) => {
+        {ordered.map((q) => {
           const cur = current(q);
           const val = answers[qid(q)] ?? "";
           return (
             <div key={qid(q)} className="grid grid-cols-1 gap-3 px-5 py-4 md:grid-cols-[1fr_380px]">
               <div>
-                <div className="text-[14px] font-bold">{q.label}{q.level && <span className="ml-2 text-[11.5px] font-medium text-ink-muted">({q.level === "wa_volledig_casco" ? "casco" : "WA + brand/diefstal"})</span>}</div>
+                <div className="flex flex-wrap items-center gap-2 text-[14px] font-bold">{q.label}{q.level && <span className="text-[11.5px] font-medium text-ink-muted">({q.level === "wa_volledig_casco" ? "casco" : "WA + brand/diefstal"})</span>}
+                  {!!gain(q.key) && !cur && <span className="rounded-full bg-[#e3f7f1] px-2 py-0.5 text-[11px] font-bold text-[#00775f]">haalt {gain(q.key)}× onbekend weg</span>}</div>
                 {q.help && <div className="mt-0.5 text-[12.5px] text-ink-muted">{q.help}</div>}
                 <div className="mt-1.5 flex items-center gap-1.5 text-[12px]">
                   {cur ? (<>{cur.locked ? <Lock className="h-3 w-3 text-positive" /> : <CheckCircle2 className="h-3 w-3 text-ink-faint" />}

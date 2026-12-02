@@ -6,7 +6,7 @@ import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import type { Tone } from "@/lib/labels";
-import { MODULES, tileStyle, type ModuleKey } from "@/lib/modules";
+import { MODULES, MODULE_HELP, tileStyle, type ModuleKey } from "@/lib/modules";
 
 /* ------------------------------------------------------------------ Button */
 const buttonVariants = cva(
@@ -211,7 +211,13 @@ export function PageHeader({ title, subtitle, actions, eyebrow, module }: { titl
           </div>
         )}
         {eyebrow && <div className="mb-1.5 text-[12.5px] font-medium text-ink-muted">{eyebrow}</div>}
-        <h1 className="text-[30px] font-extrabold tracking-tightest text-ink leading-tight">{title}</h1>
+        <h1 className="flex items-center gap-2 text-[30px] font-extrabold tracking-tightest text-ink leading-tight">{title}
+          {module && MODULE_HELP[module] && (
+            <Tip content={MODULE_HELP[module]} side="bottom">
+              <button type="button" aria-label="Uitleg bij dit scherm" className="flex h-6 w-6 items-center justify-center rounded-full bg-surface text-[13px] font-bold text-ink-muted ring-1 ring-line hover:text-ink">?</button>
+            </Tip>
+          )}
+        </h1>
         {subtitle && <p className="mt-1.5 text-[14px] text-ink-muted max-w-3xl">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

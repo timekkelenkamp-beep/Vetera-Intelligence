@@ -13,6 +13,11 @@ import MarketInsight from "./pages/MarketInsight";
 import PriceCheck from "./pages/PriceCheck";
 import SalesCoach from "./pages/SalesCoach";
 import Practice from "./pages/Practice";
+import FollowUps from "./pages/FollowUps";
+import Progress from "./pages/Progress";
+import Worklist from "./pages/Worklist";
+import ClientSheet from "./pages/ClientSheet";
+import { Tour, AiCodeDialog } from "./components/Tour";
 import Klantadvies from "./pages/Klantadvies";
 import Spiekbrief from "./pages/Spiekbrief";
 import Dashboard from "./pages/Dashboard";
@@ -59,7 +64,7 @@ export default function App() {
   if (auth.data?.required && !auth.data?.authenticated) {
     return <Login configured={auth.data.configured} onDone={() => { qc.clear(); auth.refetch(); }} />;
   }
-  const printView = (loc.pathname.startsWith("/rapportages/") && loc.pathname.endsWith("/print")) || /^\/concurrenten\/\d+\/kaart$/.test(loc.pathname) || loc.pathname.startsWith("/spiek/") || loc.pathname === "/klantadvies";
+  const printView = (loc.pathname.startsWith("/rapportages/") && loc.pathname.endsWith("/print")) || /^\/concurrenten\/\d+\/kaart$/.test(loc.pathname) || loc.pathname.startsWith("/spiek/") || loc.pathname === "/klantadvies" || loc.pathname === "/klantvergelijking";
   if (printView) {
     return (
       <Routes>
@@ -67,13 +72,25 @@ export default function App() {
         <Route path="/concurrenten/:id/kaart" element={<BattlecardPrint />} />
         <Route path="/spiek/:id" element={<Spiekbrief />} />
         <Route path="/klantadvies" element={<Klantadvies />} />
+        <Route path="/klantvergelijking" element={<ClientSheet />} />
       </Routes>
+    );
+  }
+  // Telefoonstand: de coach zonder menu, in een smal venster naast het belscherm
+  if (loc.pathname === "/gesprek" && new URLSearchParams(loc.search).get("tel") === "1") {
+    return (
+      <div className="tel min-h-screen px-3 py-3">
+        <SalesCoach phone />
+        <AiCodeDialog />
+      </div>
     );
   }
   return (
     <div className="min-h-screen">
       <Sidebar cloud={!!auth.data?.cloud} />
       <CommandPalette open={palette} onOpenChange={setPalette} />
+      <Tour />
+      <AiCodeDialog />
       <main className="ml-[244px] min-h-screen">
         <Topbar onSearch={() => setPalette(true)} />
         <AnimatePresence mode="wait">
@@ -96,6 +113,9 @@ export default function App() {
               <Route path="/prijscheck" element={<PriceCheck />} />
               <Route path="/gesprek" element={<SalesCoach />} />
               <Route path="/oefenen" element={<Practice />} />
+              <Route path="/opvolgen" element={<FollowUps />} />
+              <Route path="/voortgang" element={<Progress />} />
+              <Route path="/werklijst" element={<Worklist />} />
               <Route path="/beoordelen" element={<Review />} />
               <Route path="/onderzoek" element={<Research />} />
               <Route path="/concurrenten" element={<Competitors />} />

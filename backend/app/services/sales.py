@@ -16,7 +16,7 @@ import random
 import re
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import Feature, Mention, ObjectionScript, Provider
@@ -96,6 +96,126 @@ DISCOVERY: list[dict] = [
                  {"value": "maakt_niet_uit", "label": "Maakt niet zoveel uit", "relevant": False}]},
 ]
 DISCOVERY_BY_FEATURE = {k: q for q in DISCOVERY for k in q["features"]}
+
+# ---------------------------------------------------------------- vraagtechniek (SPIN + LSD)
+# Per ontdekvraag: een open situatievraag, een doorvraag, een implicatievraag (wat betekent het als het misgaat?) en
+# een nutvraag (hoe belangrijk is een oplossing?). Allemaal over de situatie van de klant; geen beweringen over
+# verzekeraars. 'summary' per antwoord vult de samenvatting ('Als ik het goed begrijp: …').
+BLOCKS = {"gebruik": "Gebruik", "voertuig": "Het voertuig", "zekerheid": "Zekerheid bij schade"}
+SPIN: dict[str, dict] = {
+    "km": {"block": "gebruik", "open": "Vertelt u eens: hoe ziet een rijseizoen er bij u uit?",
+           "probe": "Zijn er ritten bij die langer zijn dan normaal, bijvoorbeeld een vakantie of een meerdaagse tocht?",
+           "implication": "Wat zou het voor u betekenen als u halverwege het seizoen tegen een kilometergrens aanloopt?",
+           "payoff": "Hoe prettig is het als u daar onderweg niet over hoeft na te denken?",
+           "summary": {"weinig": "u rijdt minder dan 3.000 km per jaar", "midden": "u rijdt tussen 3.000 en 7.500 km per jaar",
+                       "veel": "u rijdt meer dan 7.500 km per jaar"}},
+    "dagelijks": {"block": "gebruik", "open": "Bij welke gelegenheden pakt u het voertuig?",
+                  "probe": "Hoe vaak gebeurt dat ongeveer per maand?",
+                  "implication": "Wat als er iets gebeurt tijdens een gewone rit naar het werk, en dat gebruik blijkt niet te passen bij de polis?",
+                  "payoff": "Hoe belangrijk is het dat de verzekering past bij hoe u het voertuig echt gebruikt?",
+                  "summary": {"ja": "u gebruikt het voertuig ook voor dagelijkse ritten", "nee": "u rijdt alleen voor de hobby"}},
+    "circuit": {"block": "gebruik", "open": "Welke evenementen staan er dit jaar op uw lijstje?",
+                "probe": "Zit daar ook een clubdag of training op een circuit bij?",
+                "implication": "Stel dat er op zo'n dag iets misgaat: wat zou dat voor u betekenen?",
+                "payoff": "Wat zou het u waard zijn om vooraf te weten hoe dat geregeld is?",
+                "summary": {"ja": "u gaat weleens naar een circuitdag", "misschien": "u overweegt een circuitdag",
+                            "nee": "circuitdagen spelen niet"}},
+    "evenementen": {"block": "gebruik", "open": "Hoe beleeft u de hobby: vooral alleen, of samen met een club?",
+                    "probe": "Wat voor ritten zijn dat: toertochten, regelmatigheidsritten?",
+                    "implication": "Wat zou het betekenen als zo'n rit net buiten de dekking blijkt te vallen?",
+                    "payoff": "Hoe belangrijk is het dat u zonder zorgen mee kunt doen?",
+                    "summary": {"ja": "u rijdt regelmatig mee met clubritten", "soms": "u rijdt af en toe mee met clubritten",
+                                "nee": "clubritten spelen niet"}},
+    "buitenland": {"block": "gebruik", "open": "Waar rijdt u het liefst, en komt u daarbij ook over de grens?",
+                   "probe": "Om welke landen gaat het meestal?",
+                   "implication": "Wat als u ver van huis met pech of schade staat: hoe zou u dat nu oplossen?",
+                   "payoff": "Hoeveel rust geeft het als dat ook in het buitenland goed geregeld is?",
+                   "summary": {"ja": "u neemt het voertuig mee naar het buitenland", "nee": "u blijft in Nederland"}},
+    "stalling": {"block": "voertuig", "open": "Hoe is het voertuig gestald als u er niet mee rijdt?",
+                 "probe": "Is die ruimte afgesloten, en hoe is het beveiligd?",
+                 "implication": "Wat zou het voor u betekenen als het voertuig gestolen wordt of beschadigd raakt in de stalling?",
+                 "payoff": "Hoe belangrijk is het dat diefstal en stalling goed geregeld zijn?",
+                 "summary": {"garage": "het staat in een afgesloten garage", "carport": "het staat onder een carport of in een schuur",
+                             "buiten": "het staat buiten"}},
+    "waarde": {"block": "voertuig", "open": "Wat is het verhaal achter dit voertuig?",
+               "probe": "Is er recent aan gewerkt of is het gerestaureerd? Hoe is de waarde vastgesteld?",
+               "implication": "Als het total loss raakt: wat zou u terug willen krijgen, en wat als dat minder blijkt te zijn?",
+               "payoff": "Hoe belangrijk is het dat de afgesproken waarde ook echt wordt uitgekeerd?",
+               "summary": {"hoog": "het voertuig is veel waard", "getaxeerd": "er is een taxatie",
+                           "weetniet": "de waarde is nog niet precies bekend"}},
+    "meerdere": {"block": "voertuig", "open": "Hoe ziet uw verzameling eruit, of wat staat er op uw wensenlijst?",
+                 "probe": "Rijdt u ze allemaal, of staan sommige vooral stil?",
+                 "implication": "Hoeveel tijd en geld kost het nu om alles los te regelen?",
+                 "payoff": "Wat zou het u opleveren als alles overzichtelijk op één plek geregeld is?",
+                 "summary": {"ja": "u heeft (of plant) meer dan één klassieker", "nee": "het gaat om één voertuig"}},
+    "pech": {"block": "zekerheid", "open": "Vertelt u eens over de laatste keer dat het voertuig niet wilde?",
+             "probe": "Hoe heeft u dat toen opgelost, en hoe lang duurde het?",
+             "implication": "Wat als dat gebeurt op een zondag, ver van huis, met een voertuig dat niet zomaar op elke wagen kan?",
+             "payoff": "Hoe belangrijk is het dat er dan meteen iemand komt die weet hoe hij een klassieker vervoert?",
+             "summary": {"geen": "pechhulp is nog niet geregeld", "lid": "u heeft al pechhulp", "zelf": "u lost pech zelf op"}},
+    "gebrek": {"block": "zekerheid", "open": "Hoe gaat het technisch met het voertuig?",
+               "probe": "Wat is er de afgelopen jaren aan vervangen of gerepareerd?",
+               "implication": "Wat zou een motorschade of kapotte versnellingsbak u kosten, en wat doet dat met de rest van het seizoen?",
+               "payoff": "Hoeveel waarde hecht u eraan dat gevolgschade door zo'n gebrek goed geregeld is?",
+               "summary": {"ja": "er is eerder iets mechanisch kapotgegaan", "nee": "er is nog niets mechanisch kapotgegaan"}},
+    "transport": {"block": "zekerheid", "open": "Hoe komt het voertuig op een evenement of bij de garage?",
+                  "probe": "Gebruikt u dan een eigen aanhanger of een transportbedrijf?",
+                  "implication": "Wat als het tijdens het laden of onderweg op de aanhanger beschadigd raakt?",
+                  "payoff": "Hoe belangrijk is het dat het voertuig ook tijdens vervoer verzekerd is?",
+                  "summary": {"ja": "het voertuig wordt weleens vervoerd", "nee": "het voertuig wordt niet vervoerd"}},
+    "schuld": {"block": "zekerheid", "open": "Wat verwacht u van de verzekering als u zelf een fout maakt?",
+               "probe": "Heeft u dat weleens meegemaakt, bij dit of een ander voertuig?",
+               "implication": "Wat zou het voor u betekenen als u de schade aan uw eigen voertuig zelf moet betalen?",
+               "payoff": "Hoe belangrijk is het dat ook eigen schuld is meeverzekerd?",
+               "summary": {"ja": "u wilt dat schade bij eigen schuld vergoed wordt", "nee": "eigen schade bij eigen schuld hoeft niet"}},
+    "bestuurders": {"block": "gebruik", "open": "Wie rijden er verder in het voertuig?",
+                    "probe": "Hoe oud zijn zij ongeveer, en hoe vaak rijden ze?",
+                    "implication": "Wat als er iets gebeurt terwijl een van hen rijdt en die situatie niet goed geregeld blijkt?",
+                    "payoff": "Hoeveel rust geeft het als u het voertuig zonder twijfel kunt uitlenen?",
+                    "summary": {"ja": "er rijden ook jongere bestuurders", "nee": "er rijden geen jongere bestuurders"}},
+    "eigen_risico": {"block": "zekerheid", "open": "Hoe kijkt u aan tegen het eigen risico bij een schade?",
+                     "probe": "Welk bedrag zou u bij een schade zonder problemen zelf betalen?",
+                     "implication": "Wat als een kleinere schade daardoor helemaal voor eigen rekening komt?",
+                     "payoff": "Hoe belangrijk is een laag eigen risico vergeleken met de premie per maand?",
+                     "summary": {"laag": "u wilt een zo laag mogelijk eigen risico", "maakt_niet_uit": "het eigen risico weegt niet zwaar"}},
+}
+TECHNIQUE = {
+    "title": "Vraagtechniek",
+    "rules": [
+        {"rule": "Open vóór gesloten", "how": "Begin met ‘Vertelt u eens…’ of ‘Hoe…’. Pas daarna de keuzevragen om te bevestigen."},
+        {"rule": "LSD: Luisteren, Samenvatten, Doorvragen", "how": "Luister zonder te onderbreken, vat in eigen woorden samen en vraag door op wat de klant zelf zegt."},
+        {"rule": "De klant praat het meest", "how": "Richtlijn: de klant ongeveer 70%, u 30%. Vertel pas over Vetera als u weet wat er speelt."},
+        {"rule": "Eén vraag tegelijk", "how": "Stel één vraag en wacht. Laat een stilte even vallen: daar komt vaak het echte antwoord."},
+        {"rule": "Geen sturende vragen", "how": "Niet ‘U wilt toch ook…?’, wel ‘Hoe belangrijk is … voor u?’."},
+        {"rule": "Implicatie en nut", "how": "Vraag bij een kans wat het zou betekenen als het misgaat, en hoe belangrijk een oplossing is. Dan benoemt de klant zelf de waarde."},
+        {"rule": "Samenvatten en bevestigen", "how": "Sluit de ontdekfase af met ‘Als ik het goed begrijp: … Klopt dat?’ Pas dan vergelijken."},
+    ],
+    "phases": [
+        {"key": "situatie", "label": "Situatie", "how": "Hoe gebruikt de klant het voertuig?"},
+        {"key": "doorvragen", "label": "Doorvragen", "how": "Concreet maken: hoe vaak, waar, hoeveel?"},
+        {"key": "implicatie", "label": "Implicatie", "how": "Wat betekent het als het misgaat?"},
+        {"key": "nut", "label": "Nut", "how": "Hoe belangrijk is een goede oplossing?"},
+    ],
+}
+
+
+def summarize(answers: dict[str, str]) -> dict:
+    """'Als ik het goed begrijp: …' uit de gegeven antwoorden (alleen situatie, geen beweringen over verzekeraars)."""
+    parts = [SPIN[k]["summary"][v] for k, v in answers.items() if k in SPIN and v in SPIN[k]["summary"]]
+    if not parts:
+        return {"text": "", "parts": []}
+    body = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " en " + parts[-1]
+    return {"text": f"Als ik het goed begrijp: {body}. Klopt dat?", "parts": parts}
+
+
+def parse_answers(s: str | None) -> dict[str, str]:
+    out = {}
+    for part in (s or "").split(","):
+        if ":" in part:
+            k, v = part.split(":", 1)
+            out[k.strip()] = v.strip()
+    return out
+
 
 # ---------------------------------------------------------------- 3. bezwarenbank (vaste bezwaren)
 OBJECTIONS: dict[str, dict] = {
@@ -200,13 +320,18 @@ def discovery(db: Session, provider_id: int | None, vehicle: str | None = "auto"
         tip = {"kans": "Vetera is hier ruimer. Raakt dit de klant, dan heeft u een sterk argument.",
                "risico": f"{cname} is hier ruimer. Speelt het voor de klant geen rol, dan valt dit punt weg.",
                "neutraal": "Helpt om de klant te leren kennen."}[tag]
-        out.append({"key": q["key"], "q": q["q"], "features": q["features"], "options": q["options"], "tag": tag, "tip": tip,
+        sp = SPIN.get(q["key"], {})
+        out.append({"key": q["key"], "q": q["q"], "features": q["features"], "tag": tag, "tip": tip,
+                    "options": [dict(o, summary=sp.get("summary", {}).get(o["value"])) for o in q["options"]],
+                    "block": sp.get("block", "gebruik"), "open": sp.get("open"), "probe": sp.get("probe"),
+                    "implication": sp.get("implication"), "payoff": sp.get("payoff"),
                     "weight": max((x.get("weight", 2) for x in facts), default=2),
                     "facts": [{"feature": x["feature"], "key": x["key"], "verdict": x["verdict"], "vetera": x["vetera"],
                                "other": x["other"], "careful": x["careful"]} for x in facts if x["verdict"] != "onbekend"]})
     order = {"kans": 0, "risico": 1, "neutraal": 2}
     out.sort(key=lambda q: (order[q["tag"]], -q["weight"]))
-    return {"competitor": cname, "questions": out,
+    core = [q["key"] for q in out if q["tag"] != "neutraal"][:4] or [q["key"] for q in out][:3]
+    return {"competitor": cname, "questions": out, "core": core, "blocks": BLOCKS, "technique": TECHNIQUE,
             "note": "Vraag eerst, vertel daarna. De vragen gaan over de situatie van de klant, niet over verzekeraars."}
 
 
@@ -549,7 +674,8 @@ def record(db: Session, data: dict) -> dict:
     reason = data.get("reason") if data.get("reason") in REASONS else (
         "prijs" if obj == "prijs" else "dekking" if obj and (obj == "dekking" or obj.startswith("kenmerk:")) else None)
     outcome = data.get("outcome") if data.get("outcome") in ("behouden", "verloren", "onbekend") else None
-    m = Mention(provider_id=prov.id, reason=reason, outcome=outcome, argument=arg, objection=obj)
+    m = Mention(provider_id=prov.id, reason=reason, outcome=outcome, argument=arg, objection=obj,
+                adviser=_name(data.get("adviser")))
     db.add(m)
     db.commit()
     return {"id": m.id, "objection": obj, "outcome": outcome}
@@ -682,3 +808,175 @@ def practice_quiz(db: Session, vehicle: str = "auto", n: int = 8, seed: int | No
         out.append({"kind": "gesprek", "says": s["says"], "options": opts, "answer": opts.index(s["good"]), "explain": s["why"]})
     rnd.shuffle(out)
     return out[:n]
+
+
+# ---------------------------------------------------------------- opvolglijst (geen persoonsgegevens)
+NAME_RE = re.compile(r"[^\w .'-]", re.UNICODE)
+# een referentie is een nummer of korte code, geen naam/adres/telefoon/e-mail
+REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,59}$")
+PII_HINTS = re.compile(r"@|\b0\d{9}\b|\+31|\b\d{4}\s?[A-Za-z]{2}\b|(straat|weg|laan|plein|dijk|kade|singel|gracht)\b", re.I)
+
+
+def _name(s: str | None) -> str | None:
+    s = NAME_RE.sub("", (s or "").strip())[:60].strip()
+    return s or None
+
+
+def _reference(s: str | None) -> str:
+    s = (s or "").strip()
+    if not s:
+        raise ValueError("Vul een eigen referentie in, bijvoorbeeld het offertenummer.")
+    words = [w for w in re.split(r"[\s._/-]+", s) if w.isalpha()]
+    looks_like_name = any(len(w) > 4 and not w.isupper() for w in words)
+    if not REF_RE.match(s) or PII_HINTS.search(s) or not re.search(r"\d", s) or looks_like_name:
+        raise ValueError("Gebruik een referentie met cijfers (bijv. offertenummer), geen naam, adres, telefoon of e-mail.")
+    return s
+
+
+def _followup_dict(db: Session, f) -> dict:
+    prov = db.get(Provider, f.provider_id) if f.provider_id else None
+    today = datetime.now().date()
+    return {"id": f.id, "reference": f.reference, "due_date": f.due_date.isoformat(), "adviser": f.adviser,
+            "provider_id": f.provider_id, "provider": prov.name if prov else None,
+            "objection": f.objection, "objection_label": _label(db, f.objection) if f.objection else None,
+            "status": f.status, "overdue": f.status == "open" and f.due_date < today,
+            "today": f.status == "open" and f.due_date == today}
+
+
+def followups(db: Session, adviser: str | None = None, status: str | None = "open") -> dict:
+    from ..models import FollowUp
+    q = select(FollowUp).order_by(FollowUp.due_date, FollowUp.id)
+    if status:
+        q = q.where(FollowUp.status == status)
+    name = _name(adviser)
+    if name:
+        q = q.where(func.lower(FollowUp.adviser) == name.lower())
+    rows = [_followup_dict(db, f) for f in db.scalars(q)]
+    return {"items": rows, "today": sum(1 for r in rows if r["today"] or r["overdue"]),
+            "note": "Alleen een eigen referentie en datum; geen naam, telefoon of e-mail van de klant."}
+
+
+def add_followup(db: Session, data: dict) -> dict:
+    from datetime import date as _date
+
+    from ..models import FollowUp
+    ref = _reference(data.get("reference"))
+    try:
+        due = _date.fromisoformat(str(data.get("due_date") or ""))
+    except ValueError as exc:
+        raise ValueError("Kies een terugbeldatum.") from exc
+    pid = int(data.get("provider_id") or 0) or None
+    if pid and not db.get(Provider, pid):
+        pid = None
+    f = FollowUp(reference=ref, due_date=due, adviser=_name(data.get("adviser")), provider_id=pid,
+                 objection=_valid_objection(db, data.get("objection")), status="open")
+    db.add(f)
+    db.commit()
+    return _followup_dict(db, f)
+
+
+def update_followup(db: Session, fid: int, data: dict) -> dict:
+    from datetime import date as _date
+
+    from ..models import FollowUp
+    f = db.get(FollowUp, fid)
+    if not f:
+        raise ValueError("Afspraak niet gevonden.")
+    if data.get("status") in ("open", "afgerond"):
+        f.status = data["status"]
+    if data.get("due_date"):
+        f.due_date = _date.fromisoformat(str(data["due_date"]))
+    db.commit()
+    return _followup_dict(db, f)
+
+
+def delete_followup(db: Session, fid: int) -> dict:
+    from ..models import FollowUp
+    f = db.get(FollowUp, fid)
+    if f:
+        db.delete(f)
+        db.commit()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- 12. mijn voortgang (geen ranglijst)
+def my_progress(db: Session, name: str | None, days: int = 90) -> dict:
+    from ..models import Finding, QuizResult
+    n = _name(name)
+    if not n:
+        return {"name": None, "note": "Vul je voornaam in om je eigen voortgang te zien."}
+    since = datetime.now() - timedelta(days=days)
+    low = n.lower()
+    ms = db.scalars(select(Mention).where(func.lower(Mention.adviser) == low, Mention.created_at >= since)).all()
+    kept = sum(1 for m in ms if m.outcome == "behouden")
+    lost = sum(1 for m in ms if m.outcome == "verloren")
+    quiz = {}
+    for kind in ("quiz", "bezwaren"):
+        rs = db.scalars(select(QuizResult).where(func.lower(QuizResult.name) == low, QuizResult.kind == kind,
+                                                 QuizResult.created_at >= since).order_by(QuizResult.created_at)).all()
+        quiz[kind] = {"rounds": len(rs), "best": max((round(100 * r.score / r.total) for r in rs if r.total), default=None),
+                      "last": round(100 * rs[-1].score / rs[-1].total) if rs and rs[-1].total else None,
+                      "first": round(100 * rs[0].score / rs[0].total) if rs and rs[0].total else None}
+    scripts = db.scalars(select(ObjectionScript).where(func.lower(ObjectionScript.author) == low)).all()
+    gaps = db.scalars(select(Finding).where(func.lower(Finding.contributor) == low)).all()
+    obj = {}
+    for m in ms:
+        if m.objection:
+            o = obj.setdefault(m.objection, {"key": m.objection, "label": _label(db, m.objection), "used": 0, "kept": 0})
+            o["used"] += 1
+            o["kept"] += m.outcome == "behouden"
+    tips = []
+    if quiz["bezwaren"]["rounds"] == 0:
+        tips.append({"text": "Oefen de bezwaren een keer: 8 vragen, 3 minuten.", "link": "/oefenen"})
+    weak = [o for o in obj.values() if o["used"] >= 2 and o["kept"] / o["used"] < 0.5]
+    if weak:
+        tips.append({"text": f"‘{weak[0]['label']}’ kwam vaak terug. Bekijk de goedgekeurde antwoorden van collega's.",
+                     "link": "/oefenen"})
+    if not ms:
+        tips.append({"text": "Leg na een gesprek de afloop vast in de coach; dan zie je hier wat voor jou werkt.", "link": "/"})
+    return {"name": n, "days": days, "conversations": len(ms), "kept": kept, "lost": lost,
+            "rate": round(100 * kept / (kept + lost)) if kept + lost else None,
+            "objections": sorted(obj.values(), key=lambda o: -o["used"]), "quiz": quiz,
+            "scripts": {"proposed": len(scripts), "approved": sum(1 for s in scripts if s.status == "goedgekeurd")},
+            "gaps": {"proposed": len(gaps), "approved": sum(1 for g in gaps if g.review_status in ("goedgekeurd", "gecorrigeerd"))},
+            "tips": tips, "note": "Alleen voor jezelf: geen ranglijst en geen vergelijking met collega's."}
+
+
+# ---------------------------------------------------------------- 13. klantvergelijking (één A4, klanttaal)
+def client_sheet(db: Session, provider_id: int, vehicle: str | None = "auto", level: str | None = None,
+                 persona: str | None = None, relevant: str | None = None, skip: str | None = None,
+                 answers: str | None = None) -> dict:
+    """Bijlage voor de klant: wat speelt er (eigen woorden van de klant), en hoe dat bij Vetera en de genoemde
+    verzekeraar geregeld is. Alleen punten met een gecontroleerde bron aan beide kanten; eerlijk waar de ander ruimer is."""
+    prov, ref, other, pair = _context(db, provider_id, vehicle, level, persona)
+    verd = _verdicts(db, ref, other, level, pair)
+    focus, skipped = list(_keys(relevant)), _keys(skip)
+
+    fm = current_findings(db, [ref.id, other.id], level)
+    fid = {f.key: f.id for f in db.scalars(select(Feature))}
+
+    def trusted(prod_id: int, key: str) -> bool:
+        f = fm.get((prod_id, fid.get(key)))
+        return bool(f and (f.locked or f.quote_verified or f.review_status in ("goedgekeurd", "gecorrigeerd")))
+
+    def ok(x):  # alleen wat door een mens is vastgezet/gecontroleerd of letterlijk in het document staat
+        return trusted(ref.id, x["key"]) and trusted(other.id, x["key"])
+
+    def row(x):
+        return {"key": x["key"], "feature": x["feature"], "impact": x.get("impact") or IMPACT.get(x["key"]),
+                "vetera": x["vetera"], "other": x["other"], "verdict": x["verdict"]}
+
+    cand = [x for x in verd.values() if x["verdict"] in ("vetera", "concurrent", "anders", "gelijk")
+            and x["key"] not in skipped and x.get("weight", 2) > 0]
+    cand.sort(key=lambda x: (x["key"] not in focus, {"vetera": 0, "anders": 1, "concurrent": 2, "gelijk": 3}[x["verdict"]],
+                             -x.get("weight", 2)))
+    shown = [x for x in cand if ok(x)]
+    better = [row(x) for x in shown if x["verdict"] == "vetera"][:5]
+    honest = [row(x) for x in shown if x["verdict"] == "concurrent" and (not focus or x["key"] in focus)][:2]
+    same = [row(x) for x in shown if x["verdict"] in ("gelijk", "anders") and x["key"] in focus][:3]
+    return {"competitor": prov.name, "vehicle": vehicle, "date": datetime.now().date().isoformat(),
+            "situation": summarize(parse_answers(answers))["parts"],
+            "better": better, "honest": honest, "same": same,
+            "left_out": sum(1 for x in cand if not ok(x)),
+            "note": "Gebaseerd op de openbare polisvoorwaarden zoals vastgelegd op de genoemde datum. " + POLICY_NOTE +
+                    " Aan dit overzicht kunnen geen rechten worden ontleend; acceptatie en premie volgen uit de aanvraag."}

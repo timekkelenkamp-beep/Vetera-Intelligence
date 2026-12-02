@@ -40,3 +40,23 @@ export function useAiAllowed(): boolean {
   const [role] = useRole();
   return role === "teamleider";
 }
+
+/** Zelfgekozen voornaam (alleen in deze browser), voor de opvolglijst en 'Mijn voortgang'. */
+const NAME_KEY = "vi-name";
+export function readName(): string {
+  try { return localStorage.getItem(NAME_KEY) || ""; } catch { return ""; }
+}
+export function useMyName(): [string, (n: string) => void] {
+  const [name, setNameState] = React.useState<string>(readName);
+  React.useEffect(() => {
+    const on = () => setNameState(readName());
+    window.addEventListener("vi:name", on);
+    return () => window.removeEventListener("vi:name", on);
+  }, []);
+  const setName = (n: string) => {
+    try { localStorage.setItem(NAME_KEY, n.trim()); } catch { /* geen opslag */ }
+    setNameState(n.trim());
+    window.dispatchEvent(new Event("vi:name"));
+  };
+  return [name, setName];
+}

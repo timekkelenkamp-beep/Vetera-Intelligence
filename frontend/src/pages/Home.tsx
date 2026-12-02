@@ -1,13 +1,15 @@
 import * as React from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ThumbsUp, ThumbsDown, ArrowLeftRight, MessageCircleQuestion, Megaphone, ArrowRight, Rocket, FileText, MessagesSquare,
-  TrendingDown, TrendingUp, ShieldCheck, Sparkles, CheckCircle2, Search, ExternalLink, Bell } from "lucide-react";
+  TrendingDown, TrendingUp, ShieldCheck, Sparkles, CheckCircle2, Search, ExternalLink, Bell, ClipboardList, CalendarDays } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn, relative } from "@/lib/utils";
 import { COVERAGE_LEVELS } from "@/lib/labels";
 import { useRole } from "@/lib/role";
+import SalesCoach from "./SalesCoach";
+import { WorklistItems } from "./Worklist";
 import { VehicleIcon, VEHICLE_LABEL } from "@/components/VehicleIcon";
 import { ProviderLogo, SourceRef } from "@/components/common";
 import { FitCheck } from "@/components/FitCheck";
@@ -62,29 +64,24 @@ function AdvisorHome() {
   const list = provs.data || [];
   const shown = list.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
   const searchRef = React.useRef<HTMLInputElement>(null);
-  // Sneltoetsen tijdens een gesprek: letters = zoeken, Enter = eerste treffer, 1/2/3 = auto/motor/bromfiets, Esc = terug
-  React.useEffect(() => {
-    if (mode === "fit") return;
-    const on = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (e.metaKey || e.ctrlKey || e.altKey || t?.closest("input, textarea, select, [role=dialog], [contenteditable=true]")) return;
-      if (["1", "2", "3"].includes(e.key)) { e.preventDefault(); set("v", ["auto", "motor", "bromfiets"][Number(e.key) - 1] === "auto" ? null : ["auto", "motor", "bromfiets"][Number(e.key) - 1]); }
-      else if (e.key === "Escape" && pid) { e.preventDefault(); set("c", null); }
-      else if (/^[a-zA-Z]$/.test(e.key)) { e.preventDefault(); setQ(e.key); searchRef.current?.focus(); }
-    };
-    window.addEventListener("keydown", on);
-    return () => window.removeEventListener("keydown", on);
-  });
-
+  const toggle = (
+    <div className="inline-flex gap-1 rounded-[14px] bg-white p-1 shadow-soft ring-1 ring-line">
+      {[["", "Gesprek"], ["fit", "Past deze klant?"]].map(([k, l]) => (
+        <button key={k} onClick={() => set("mode", k || null)} className={cn("h-9 rounded-[10px] px-4 text-[13.5px] font-bold", mode === k ? "bg-[#00866f] text-white" : "text-ink-muted hover:text-ink")}>{l}</button>
+      ))}
+    </div>
+  );
+  // Eén gespreksscherm: de gesprekscoach ís de startpagina van de adviseur
+  if (mode !== "fit") {
+    if (provs.isLoading) return <Loading />;
+    if (!list.length) return <StartHint />;
+    return <div className="space-y-5">{toggle}<SalesCoach embedded /></div>;
+  }
   if (provs.isLoading) return <Loading />;
   if (!list.length) return <StartHint />;
   return (
     <div className="space-y-6">
-      <div className="inline-flex gap-1 rounded-[14px] bg-white p-1 shadow-soft ring-1 ring-line">
-        {[["", "Gesprekshulp"], ["fit", "Past deze klant?"]].map(([k, l]) => (
-          <button key={k} onClick={() => set("mode", k || null)} className={cn("h-9 rounded-[10px] px-4 text-[13.5px] font-bold", mode === k ? "bg-[#00866f] text-white" : "text-ink-muted hover:text-ink")}>{l}</button>
-        ))}
-      </div>
+      {toggle}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-[13px] font-semibold text-[#00866f]">{mode === "fit" ? "Acceptatiecheck" : "Gesprekshulp"}</div>
@@ -218,7 +215,7 @@ function Column({ title, icon, items, tone, other, empty, accent, pid }: { title
   );
 }
 
-function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer", persona = "" }: { pid: number; level: string; vehicle: string; onVehicle: (v: string) => void; segment?: string; persona?: string }) {
+export function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer", persona = "", inCoach }: { pid: number; level: string; vehicle: string; onVehicle: (v: string) => void; segment?: string; persona?: string; inCoach?: boolean }) {
   const nav = useNavigate();
   const { data, isLoading } = useQuery({ queryKey: ["talkcard", pid, level, vehicle, segment, persona], queryFn: () => api.get(`/insights/talkcard/${pid}`, { level: level || undefined, vehicle: vehicle || undefined, segment, persona: persona || undefined }), placeholderData: (p) => p });
   const [logged, setLogged] = React.useState<string | null>(null);
@@ -275,6 +272,13 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer", person
         <Column title="Anders geregeld" icon={<ArrowLeftRight className="h-4 w-4" />} items={data.different} tone="diff" other={name} pid={pid} accent="#2a78d6" empty="Geen afwijkingen gevonden." />
       </div>
 
+      {inCoach ? (
+        <Card className="p-5">
+          <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Megaphone className="h-5 w-5 text-[#f2994a]" /> Offerte van {name} gezien?</div>
+          <p className="text-[12.5px] text-ink-muted">Leg de premie vast; zo groeit het prijsbeeld. Bezwaren en de afloop leg je vast bij de stappen Bezwaren en Afsluiten.</p>
+          <OfferForm pid={pid} name={name} level={level} vehicle={vehicle} />
+        </Card>
+      ) : (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
         <Card className="p-5">
           <div className="mb-3 flex items-center gap-2 text-[15px] font-extrabold"><MessageCircleQuestion className="h-5 w-5 text-[#7b5cf0]" /> Als de klant zegt…</div>
@@ -326,6 +330,7 @@ function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer", person
           </div>
         </Card>
       </div>
+      )}
       <p className="text-[12px] text-ink-muted">{data.note} {data.unknown} van {data.total} kenmerken nog onbekend. Klik op een punt voor de bron.</p>
     </div>
   );
@@ -622,6 +627,11 @@ function TeamleadHome() {
         <Tile color="#7b5cf0" label="Door mens gecontroleerd" value={`${pct}%`} hint={`${q.reviewed} van ${q.findings} bevindingen`} />
       </div>
 
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <WorkCard />
+        <WeekCard />
+      </div>
+
       <InsightLinks />
 
       {data.actions.length > 0 && (
@@ -752,6 +762,42 @@ function RankCard({ title, icon, items, color, total, empty }: { title: string; 
           ))}
         </ul>
       ) : <EmptyState className="py-6" title="Nog niets vastgesteld" description={empty} />}
+    </Card>
+  );
+}
+
+function WorkCard() {
+  const { data } = useQuery({ queryKey: ["worklist"], queryFn: () => api.get("/insights/worklist") });
+  return (
+    <Card className="p-5">
+      <div className="mb-3 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-[15px] font-extrabold"><ClipboardList className="h-5 w-5 text-[#e8544e]" /> Wat moet er nog gebeuren?</div>
+        <Link to="/werklijst" className="text-[12.5px] font-semibold text-accent hover:underline">Alles</Link>
+      </div>
+      {!data ? <Loading /> : data.items.length ? <WorklistItems data={data} compact /> : <p className="text-[13px] text-ink-muted">Alles bijgewerkt.</p>}
+    </Card>
+  );
+}
+
+function WeekCard() {
+  const { data } = useQuery({ queryKey: ["weekly"], queryFn: () => api.get("/insights/weekly") });
+  if (!data) return <Card className="p-5"><Loading /></Card>;
+  const n = data.kept + data.lost;
+  return (
+    <Card className="p-5">
+      <div className="mb-3 flex items-center gap-2 text-[15px] font-extrabold"><CalendarDays className="h-5 w-5 text-[#2a78d6]" /> Deze week</div>
+      <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+        {[["Gesprekken", data.conversations], ["Behouden", n ? `${data.kept} / ${n}` : "–"], ["Voorstellen", data.proposals + data.scripts]].map(([l, v]) => (
+          <div key={l as string} className="rounded-[12px] bg-surface py-2"><div className="text-[20px] font-extrabold tabular">{v}</div><div className="text-[11.5px] font-semibold text-ink-muted">{l}</div></div>
+        ))}
+      </div>
+      <ul className="space-y-1.5 text-[13px]">
+        {data.objections.length > 0 && <li><b>Vaakst gehoord:</b> {data.objections.map((o: any) => `${o.label} (${o.count}×)`).join(", ")}</li>}
+        {data.changes.length > 0 && <li><b>Voorwaarden gewijzigd:</b> {data.changes.map((c: any) => c.name).join(", ")}</li>}
+        {data.changed_features.length > 0 && <li><b>Wat veranderde:</b> {data.changed_features.map((f: any) => f.feature).join(", ")}</li>}
+        {data.questions.length > 0 && <li><b>Vragen van adviseurs:</b> {data.questions.length} (zie werklijst)</li>}
+        {!data.objections.length && !data.changes.length && !data.questions.length && <li className="text-ink-muted">Rustige week: geen wijzigingen en nog geen gesprekken vastgelegd.</li>}
+      </ul>
     </Card>
   );
 }

@@ -264,3 +264,21 @@ def persona_list():
 def price_check(profile_id: int, db: Session = Depends(get_db)):
     from ..services import market
     return market.price_check(db, profile_id)
+
+
+@router.get("/worklist")
+def worklist(db: Session = Depends(get_db)):
+    from ..services import teamlead
+    return teamlead.worklist(db)
+
+
+@router.get("/weekly")
+def weekly(days: int = 7, db: Session = Depends(get_db)):
+    from ..services import teamlead
+    return teamlead.weekly(db, max(1, min(days, 31)))
+
+
+@router.get("/vetera-priorities")
+def vetera_priorities(vehicle: str = "auto", db: Session = Depends(get_db)):
+    from ..services import teamlead
+    return teamlead.vetera_priorities(db, vehicle)

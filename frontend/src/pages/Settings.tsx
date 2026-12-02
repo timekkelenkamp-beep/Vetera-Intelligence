@@ -70,6 +70,7 @@ function AiSettings({ s, save }: { s: any; save: (b: any) => void }) {
             <Field label="Maximum per verzoek (€)"><Input type="number" step="0.1" defaultValue={s.ai_max_request_cost_eur} onBlur={(e) => save({ ai_max_request_cost_eur: Number(e.target.value) })} /></Field>
           </div>
         </Card>
+        <AiCodeCard on={!!s._ai_code} />
         <Card className="space-y-4 p-6">
           <div className="flex items-center gap-2 text-[15px] font-semibold"><ShieldCheck className="h-4 w-4 text-accent" /> Privacy</div>
           <Switch checked={!!s.ai_allow_nonpublic} onCheckedChange={(v) => { if (v && !confirm("Niet-publieke documenten en premies kunnen dan — na een extra bevestiging per verzoek — naar de externe AI-dienst worden verstuurd. Doorgaan?")) return; save({ ai_allow_nonpublic: v }); }} label="Niet-publieke gegevens toestaan (per verzoek bevestigen)" description="Standaard uit. Interne documenten en niet-publieke Excel-data worden dan nooit naar AI gestuurd." />
@@ -230,5 +231,35 @@ function Audit() {
         </ul>
       </Card>
     </>
+  );
+}
+
+/** Teamleidercode: zonder deze code weigert de server elke AI-aanroep (ook een preview). */
+function AiCodeCard({ on }: { on: boolean }) {
+  const qc = useQueryClient();
+  const [old, setOld] = React.useState(""), [code, setCode] = React.useState(""), [busy, setBusy] = React.useState(false);
+  const submit = async (remove = false) => {
+    setBusy(true);
+    try {
+      await api.post("/settings/ai-code", { old: old || undefined, new: remove ? "" : code });
+      try { remove ? sessionStorage.removeItem("vi-ai-code") : sessionStorage.setItem("vi-ai-code", code); } catch { /* geen opslag */ }
+      setOld(""); setCode("");
+      qc.invalidateQueries({ queryKey: ["settings"] }); qc.invalidateQueries({ queryKey: ["worklist"] });
+      toast.success(remove ? "Teamleidercode verwijderd" : "Teamleidercode ingesteld");
+    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Card className="space-y-3 p-6">
+      <div className="flex items-center gap-2 text-[15px] font-semibold"><KeyRound className="h-4 w-4 text-[#6a4be6]" /> Teamleidercode voor AI {on ? <Badge tone="positive"><CheckCircle2 className="h-3 w-3" /> Actief</Badge> : <Badge tone="neutral">Niet ingesteld</Badge>}</div>
+      <p className="text-[13px] leading-relaxed text-ink-muted">Met een code controleert de server elke AI-aanroep. Zonder de juiste code kan niemand AI-tegoed gebruiken, ook niet door in de app van rol te wisselen. De code wordt alleen versleuteld (als hash) bewaard; in de browser blijft hij alleen in het huidige tabblad.</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {on && <Field label="Huidige code"><Input type="password" value={old} onChange={(e) => setOld(e.target.value)} aria-label="Huidige code" /></Field>}
+        <Field label={on ? "Nieuwe code" : "Code (minstens 6 tekens)"}><Input type="password" value={code} onChange={(e) => setCode(e.target.value)} aria-label="Nieuwe code" /></Field>
+      </div>
+      <div className="flex gap-2">
+        <Button variant="primary" loading={busy} disabled={code.length < 6 || (on && !old)} onClick={() => submit()}>{on ? "Code wijzigen" : "Code instellen"}</Button>
+        {on && <Button variant="ghost" disabled={!old} onClick={() => submit(true)}>Code verwijderen</Button>}
+      </div>
+    </Card>
   );
 }

@@ -571,6 +571,7 @@ class Mention(Base):
     outcome: Mapped[str | None] = mapped_column(String(20))  # behouden|verloren|onbekend
     argument: Mapped[str | None] = mapped_column(String(80))  # kenmerk-key van het gebruikte argument, of 'prijs'/'geen'
     objection: Mapped[str | None] = mapped_column(String(80))  # bezwaar-key uit de gesprekscoach (bijv. 'prijs', 'kenmerk:dek_diefstal')
+    adviser: Mapped[str | None] = mapped_column(String(60), index=True)  # zelfgekozen voornaam (voor 'Mijn voortgang')
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
 
 
@@ -593,4 +594,17 @@ class ObjectionScript(Base):
     text: Mapped[str] = mapped_column(Text)
     author: Mapped[str | None] = mapped_column(String(60))
     status: Mapped[str] = mapped_column(String(20), default="voorstel")  # voorstel|goedgekeurd|afgewezen
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+
+
+class FollowUp(Base):
+    """Terugbelafspraak zonder persoonsgegevens: alleen een eigen referentie (bijv. offertenummer), datum en concurrent."""
+    __tablename__ = "followups"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[int | None] = mapped_column(ForeignKey("providers.id", ondelete="SET NULL"), index=True)
+    reference: Mapped[str] = mapped_column(String(60))
+    due_date: Mapped[date] = mapped_column(Date, index=True)
+    adviser: Mapped[str | None] = mapped_column(String(60), index=True)
+    objection: Mapped[str | None] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)  # open|afgerond
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)

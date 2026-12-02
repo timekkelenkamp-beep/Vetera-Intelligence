@@ -92,3 +92,40 @@ def script_status(sid: int, data: dict, db: Session = Depends(get_db)):
 @router.get("/practice")
 def practice(vehicle: str = "auto", n: int = 8, db: Session = Depends(get_db)):
     return sales.practice_quiz(db, vehicle, max(4, min(n, 16)))
+
+
+@router.get("/summary")
+def summary(answers: str | None = None):
+    return sales.summarize(sales.parse_answers(answers))
+
+
+@router.get("/followups")
+def followups(adviser: str | None = None, status: str | None = "open", db: Session = Depends(get_db)):
+    return sales.followups(db, adviser, status or None)
+
+
+@router.post("/followups")
+def add_followup(data: dict, db: Session = Depends(get_db)):
+    return _run(sales.add_followup, db, data)
+
+
+@router.patch("/followups/{fid}")
+def update_followup(fid: int, data: dict, db: Session = Depends(get_db)):
+    return _run(sales.update_followup, db, fid, data)
+
+
+@router.delete("/followups/{fid}")
+def delete_followup(fid: int, db: Session = Depends(get_db)):
+    return sales.delete_followup(db, fid)
+
+
+@router.get("/me")
+def me(name: str | None = None, days: int = 90, db: Session = Depends(get_db)):
+    return sales.my_progress(db, name, days)
+
+
+@router.get("/client-sheet/{provider_id}")
+def client_sheet(provider_id: int, vehicle: str = "auto", level: str | None = None, persona: str | None = None,
+                 relevant: str | None = None, skip: str | None = None, answers: str | None = None,
+                 db: Session = Depends(get_db)):
+    return _run(sales.client_sheet, db, provider_id, vehicle, level, persona, relevant, skip, answers)

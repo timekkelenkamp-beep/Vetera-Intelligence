@@ -44,6 +44,8 @@ html.dark .shadow-soft, html.dark .shadow-lift { --tw-shadow-color: rgba(0, 0, 0
 html.dark input, html.dark textarea, html.dark select { color: rgb(var(--ink)); }
 html.dark .soft-hero { background: linear-gradient(120deg, #1d2b2c 0%, #24213a 100%) !important; }
 html.dark img.logo-img { background: white; border-radius: 6px; padding: 2px 4px; }
+html.dark .bg-info-soft { background-color: rgba(42, 120, 214, 0.16); } html.dark .text-info { color: #8fbcf5; }
+html.dark .bg-caution-soft { background-color: rgba(245, 194, 107, 0.14); } html.dark .bg-positive-soft { background-color: rgba(38, 214, 172, 0.12); } html.dark .bg-negative-soft { background-color: rgba(232, 84, 78, 0.14); }
 
 @layer base {
   html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
