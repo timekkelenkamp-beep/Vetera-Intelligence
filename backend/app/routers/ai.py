@@ -168,7 +168,8 @@ def job_status(job_id: int, db: Session = Depends(get_db)):
 @router.post("/roleplay")
 def roleplay(data: dict, db: Session = Depends(get_db)):
     return _run(ai_tasks.roleplay, db, int(data.get("provider_id") or 0), data.get("vehicle") or "auto", data.get("persona"),
-                data.get("messages") or [], bool(data.get("finish")), bool(data.get("dry_run")))
+                data.get("messages") or [], bool(data.get("finish")), bool(data.get("dry_run")), data.get("situation"),
+                data.get("style"))
 
 
 @router.post("/followup-mail")

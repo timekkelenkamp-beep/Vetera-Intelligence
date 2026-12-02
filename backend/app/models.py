@@ -565,13 +565,16 @@ class Mention(Base):
     """Een adviseur legt vast dat een klant in een gesprek een concurrent noemde (geen persoonsgegevens)."""
     __tablename__ = "mentions"
     id: Mapped[int] = mapped_column(primary_key=True)
-    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), index=True)
+    # leeg = gesprek zonder concurrent (bijv. net gekocht, vergeleken met de markt)
+    provider_id: Mapped[int | None] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), index=True, nullable=True)
     level: Mapped[str | None] = mapped_column(String(30))
     reason: Mapped[str | None] = mapped_column(String(40))  # prijs|dekking|service|overig
     outcome: Mapped[str | None] = mapped_column(String(20))  # behouden|verloren|onbekend
     argument: Mapped[str | None] = mapped_column(String(80))  # kenmerk-key van het gebruikte argument, of 'prijs'/'geen'
     objection: Mapped[str | None] = mapped_column(String(80))  # bezwaar-key uit de gesprekscoach (bijv. 'prijs', 'kenmerk:dek_diefstal')
     adviser: Mapped[str | None] = mapped_column(String(60), index=True)  # zelfgekozen voornaam (voor 'Mijn voortgang')
+    situation: Mapped[str | None] = mapped_column(String(30))  # aanleiding van het gesprek (nieuw, overstap, behoud, …)
+    style: Mapped[str | None] = mapped_column(String(30))  # koopstijl van de klant (prijsjager, analyticus, …)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
 
 
@@ -594,17 +597,6 @@ class ObjectionScript(Base):
     text: Mapped[str] = mapped_column(Text)
     author: Mapped[str | None] = mapped_column(String(60))
     status: Mapped[str] = mapped_column(String(20), default="voorstel")  # voorstel|goedgekeurd|afgewezen
+    situation: Mapped[str | None] = mapped_column(String(30))  # alleen voor deze gesprekssituatie (leeg = altijd)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
 
-
-class FollowUp(Base):
-    """Terugbelafspraak zonder persoonsgegevens: alleen een eigen referentie (bijv. offertenummer), datum en concurrent."""
-    __tablename__ = "followups"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    provider_id: Mapped[int | None] = mapped_column(ForeignKey("providers.id", ondelete="SET NULL"), index=True)
-    reference: Mapped[str] = mapped_column(String(60))
-    due_date: Mapped[date] = mapped_column(Date, index=True)
-    adviser: Mapped[str | None] = mapped_column(String(60), index=True)
-    objection: Mapped[str | None] = mapped_column(String(80))
-    status: Mapped[str] = mapped_column(String(20), default="open", index=True)  # open|afgerond
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)

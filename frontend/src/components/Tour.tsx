@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { MessagesSquare, Search, ShieldCheck, PhoneCall, GraduationCap, ClipboardList, PieChart, BadgeCheck, KeyRound, Smartphone, type LucideIcon } from "lucide-react";
+import { MessagesSquare, Search, ShieldCheck, Compass, GraduationCap, ClipboardList, PieChart, BadgeCheck, KeyRound, Smartphone, type LucideIcon } from "lucide-react";
 import { Dialog } from "@/components/ui/overlay";
 import { Button } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -9,10 +9,10 @@ import { useMyName, useRole, type Role } from "@/lib/role";
 type Step = { icon: LucideIcon; color: string; title: string; text: string; to?: string };
 const STEPS: Record<Role, Step[]> = {
   adviseur: [
-    { icon: MessagesSquare, color: "#7b5cf0", title: "Het gesprek in vijf stappen", text: "Kies op de startpagina de verzekeraar van de klant. De coach leidt je door Opening, Ontdekken, Vergelijken, Bezwaren en Afsluiten. Sneltoetsen: 1–5 voor de stappen, B voor bezwaren." },
-    { icon: Search, color: "#00866f", title: "Vraag eerst, vertel daarna", text: "Begin met de open vragen. Vat samen (‘Als ik het goed begrijp…’) en vraag door. Wat de klant niet belangrijk vindt, valt vanzelf weg als argument." },
+    { icon: MessagesSquare, color: "#7b5cf0", title: "Het gesprek in vijf stappen", text: "Kies op de startpagina waarvoor de klant belt. De coach leidt je door Opening, Ontdekken, Vergelijken, Bezwaren en Afsluiten, met rechts de rode draad: wat de klant belangrijk vindt en wat nog open is. Sneltoetsen: 1–5 voor de stappen, B voor bezwaren." },
+    { icon: Search, color: "#00866f", title: "Vraag eerst, vertel daarna", text: "Spreek eerst af hoe het gesprek gaat, vraag dan open naar de situatie en naar de top 3 van de klant. Stel de vragen die latere bezwaren voorkomen. Vat samen (‘Als ik het goed begrijp…’) en vraag door. Wat de klant niet belangrijk vindt, valt vanzelf weg als argument." },
     { icon: ShieldCheck, color: "#2a78d6", title: "Alles met bron", text: "Elk antwoord komt uit de vastgelegde voorwaarden. Beweeg over ‘bron’ om het citaat te zien. Onbekend? Dan zeg je ‘dat zoek ik voor u uit’, nooit ‘niet verzekerd’." },
-    { icon: PhoneCall, color: "#f2994a", title: "Opvolgen zonder klantgegevens", text: "Leg bij Afsluiten een terugbelafspraak vast met alleen een offertenummer en datum. Je ziet elke dag hoeveel mensen je moet terugbellen." },
+    { icon: Compass, color: "#f2994a", title: "Begin bij de situatie", text: "Kies eerst waarvoor de klant belt: net gekocht, verzekerd elders, al klant, of oriënteren. Heeft de klant nog geen verzekeraar, dan vergelijkt de coach met wat de meeste verzekeraars doen. Klant- en offertegegevens leg je nergens vast." },
     { icon: Smartphone, color: "#e8476a", title: "Telefoonstand", text: "Met ‘Telefoonstand’ open je de coach in een smal venster naast je belscherm." },
     { icon: GraduationCap, color: "#e0a800", title: "Oefenen en je eigen voortgang", text: "Oefen bezwaren in een paar minuten. Bij ‘Mijn voortgang’ zie je alleen je eigen resultaten; er is geen ranglijst." },
   ],

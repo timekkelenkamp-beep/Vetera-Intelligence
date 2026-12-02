@@ -24,15 +24,6 @@ def test_answer_and_arguments(client):
     assert args[0]["count"] == 1 and args[0]["total"] == 1 and "bij Vetera" in args[0]["sentence"]
 
 
-def test_offer_stats(client):
-    vet, comp, vp, cp = _diff_setup(client)
-    for amt in ("100", "200", "400"):
-        client.post("/api/insights/offers", json={"provider_id": comp["id"], "amount": amt, "period": "jaar",
-                                                  "level": "wa_volledig_casco", "vehicle": "auto"})
-    s = client.get("/api/insights/offers", params={"vehicle": "auto"}).json()
-    assert len(s) == 1 and s[0]["count"] == 3 and s[0]["median"] == 200 and s[0]["min"] == 100 and s[0]["max"] == 400
-
-
 def test_quiz(client):
     from app.services.roles import _distinct
     vet, comp, vp, cp = _diff_setup(client)

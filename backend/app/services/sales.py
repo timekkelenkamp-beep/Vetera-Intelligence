@@ -23,7 +23,7 @@ from ..models import Feature, Mention, ObjectionScript, Provider
 from .analysis import current_findings
 from .common import KNOWN_STATUSES, audit, normalize_text
 from .insights import _vetera_product, price_vs_vetera
-from .roles import NUMERIC, REASONS, _main_product, _numbers, _src, _val, compare_pair, offer_stats
+from .roles import NUMERIC, REASONS, _main_product, _numbers, _src, _val, compare_pair
 from .weighing import IMPACT, PERSONAS
 
 POLICY_NOTE = "De polisvoorwaarden zijn leidend."
@@ -199,9 +199,20 @@ TECHNIQUE = {
 }
 
 
-def summarize(answers: dict[str, str]) -> dict:
-    """'Als ik het goed begrijp: …' uit de gegeven antwoorden (alleen situatie, geen beweringen over verzekeraars)."""
-    parts = [SPIN[k]["summary"][v] for k, v in answers.items() if k in SPIN and v in SPIN[k]["summary"]]
+def summarize(answers: dict[str, str], priorities: str | None = None) -> dict:
+    """'Als ik het goed begrijp: …' uit alle lagen van het situatieprofiel en de top 3 van de klant (alleen situatie,
+    geen beweringen over verzekeraars)."""
+    from .conversation import EXTRA_QUESTIONS
+    extra = {q["key"]: {o["value"]: o.get("summary") for o in q["options"]} for q in EXTRA_QUESTIONS}
+    parts = []
+    for k, v in answers.items():
+        t = SPIN[k]["summary"].get(v) if k in SPIN else (extra.get(k) or {}).get(v)
+        if t:
+            parts.append(t)
+    ps, _ = _priority_features(priorities)
+    if ps:
+        labels = [p["label"].lower() for p in ps]
+        parts.append("voor u telt vooral " + (labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " en " + labels[-1]))
     if not parts:
         return {"text": "", "parts": []}
     body = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " en " + parts[-1]
@@ -280,6 +291,53 @@ def _verdicts(db: Session, ref, other, level: str | None, pair: dict) -> dict[st
     return out
 
 
+MARKET_NAME = "andere verzekeraars"
+MARKET_NOTE = ("Vergeleken met wat de meeste Nederlandse aanbieders doen (alleen kenmerken die bij minstens 3 aanbieders "
+               "bekend zijn). Zeg ‘bij de meeste verzekeraars’, niet ‘overal’.")
+
+
+class Ctx:
+    """Vergelijkingscontext: één concurrent, of — als de klant nog geen verzekeraar heeft — de markt."""
+    def __init__(self, name, says_name, verd, honest, ref, other=None, prov=None, market=False):
+        self.name, self.says_name, self.verd, self.honest = name, says_name, verd, honest
+        self.ref, self.other, self.prov, self.market = ref, other, prov, market
+
+
+def _market_verdicts(db: Session, ref, vehicle: str | None, persona: str | None) -> dict[str, dict]:
+    from .market import market_standard
+    feats = {f.key: f for f in db.scalars(select(Feature).where(Feature.active.is_(True)))}
+    fm = current_findings(db, [ref.id])
+    pw = PERSONAS[persona]["weights"] if persona in PERSONAS else {}
+    out = {}
+    for m in market_standard(db, vehicle or "auto"):
+        f = feats.get(m["key"])
+        if not f:
+            continue
+        r = fm.get((ref.id, f.id))
+        rk = bool(r and r.status in KNOWN_STATUSES)
+        verdict = {"boven": "vetera", "onder": "concurrent", "op": "gelijk"}.get(m["position"], "onbekend") if rk else "onbekend"
+        word = "meestal" if (m.get("share") or 0) >= 50 else "het vaakst"  # bij minder dan de helft niet 'meestal' zeggen
+        other = (f"{word} {m['standard']} ({m['share']}% van {m['known']} aanbieders)" if m.get("standard") else "onbekend")
+        out[f.key] = {"feature": f.label, "key": f.key, "weight": pw.get(f.key, f.weight if f.weight is not None else 2),
+                      "impact": IMPACT.get(f.key), "vetera": _val(r, f) if rk else "onbekend", "other": other,
+                      "vetera_source": _src(r) if rk else None, "other_source": None, "verdict": verdict, "market": True,
+                      "vetera_number": m.get("vetera_number"), "other_number": m.get("standard_number"), "careful": False}
+    return out
+
+
+def _ctx(db: Session, provider_id: int | None, vehicle: str | None, level: str | None, persona: str | None) -> Ctx:
+    if provider_id:
+        prov, ref, other, pair = _context(db, provider_id, vehicle, level, persona)
+        verd = _verdicts(db, ref, other, level, pair)
+        return Ctx(prov.name, prov.name, verd, pair["competitor_better"], ref, other, prov)
+    ref = _vetera_product(db, vehicle)
+    if not ref:
+        raise ValueError("Er is nog geen Vetera-product vastgelegd. Laad eerst het startpakket.")
+    verd = _market_verdicts(db, ref, vehicle, persona)
+    honest = sorted([x for x in verd.values() if x["verdict"] == "concurrent" and x["weight"] > 0], key=lambda x: -x["weight"])
+    return Ctx(MARKET_NAME, "een andere verzekeraar", verd, honest, ref, market=True)
+
+
 def _careful(src: dict | None) -> bool:
     return not (src and (src.get("verified") or src.get("reviewed")))
 
@@ -304,57 +362,74 @@ def _sources(x: dict) -> list[dict]:
 
 # ---------------------------------------------------------------- 2. ontdekvragen
 def discovery(db: Session, provider_id: int | None, vehicle: str | None = "auto", level: str | None = None,
-              persona: str | None = None) -> dict:
-    verd, cname = {}, None
-    if provider_id:
-        try:
-            prov, ref, other, pair = _context(db, provider_id, vehicle, level, persona)
-            verd, cname = _verdicts(db, ref, other, level, pair), prov.name
-        except ValueError:
-            pass  # geen product van deze aanbieder: algemene vragen
+              persona: str | None = None, situation: str | None = None, priorities: str | None = None) -> dict:
+    """Intakevragen in lagen (voertuig, gebruik, stalling, ervaring, wensen, besluit). Kernvragen: eerst de focus van
+    de gesprekssituatie, dan waar Vetera ruimer of juist minder ruim is, dan wat de klant het belangrijkst vindt."""
+    from .conversation import EXTRA_QUESTIONS, LAYER_OF, LAYERS, SITUATIONS, prevent_list
+    verd, cname, market = {}, None, not provider_id
+    try:
+        C = _ctx(db, provider_id, vehicle, level, persona)
+        verd, cname, market = C.verd, C.name, C.market
+    except ValueError:
+        pass  # geen product van deze aanbieder: algemene vragen
+    sit = SITUATIONS.get(situation or "")
+    _, pfeat = _priority_features(priorities)
     out = []
-    for q in DISCOVERY:
+    for q in DISCOVERY + EXTRA_QUESTIONS:
+        if situation and situation in q.get("skip_situations", []):
+            continue
         facts = [verd[k] for k in q["features"] if k in verd]
         kinds = {x["verdict"] for x in facts}
         tag = "kans" if "vetera" in kinds else "risico" if "concurrent" in kinds else "neutraal"
+        who = cname or "de meeste verzekeraars"
         tip = {"kans": "Vetera is hier ruimer. Raakt dit de klant, dan heeft u een sterk argument.",
-               "risico": f"{cname} is hier ruimer. Speelt het voor de klant geen rol, dan valt dit punt weg.",
-               "neutraal": "Helpt om de klant te leren kennen."}[tag]
-        sp = SPIN.get(q["key"], {})
+               "risico": f"Bij {who} is dit ruimer. Speelt het voor de klant geen rol, dan valt dit punt weg; speelt het "
+                         "wel, noem het dan zelf eerlijk.",
+               "neutraal": "Helpt om de situatie van de klant te leren kennen."}[tag]
+        sp = SPIN.get(q["key"], {}) if q in DISCOVERY else q
+        summ = sp.get("summary", {}) if q in DISCOVERY else {o["value"]: o.get("summary") for o in q["options"]}
         out.append({"key": q["key"], "q": q["q"], "features": q["features"], "tag": tag, "tip": tip,
-                    "options": [dict(o, summary=sp.get("summary", {}).get(o["value"])) for o in q["options"]],
+                    "layer": q.get("layer") or LAYER_OF.get(q["key"], "gebruik"),
+                    "options": [dict(o, summary=summ.get(o["value"])) for o in q["options"]],
                     "block": sp.get("block", "gebruik"), "open": sp.get("open"), "probe": sp.get("probe"),
                     "implication": sp.get("implication"), "payoff": sp.get("payoff"),
+                    "focus": bool(sit and q["key"] in sit["focus"]),
+                    "priority": bool(set(q["features"]) & set(pfeat)),
                     "weight": max((x.get("weight", 2) for x in facts), default=2),
                     "facts": [{"feature": x["feature"], "key": x["key"], "verdict": x["verdict"], "vetera": x["vetera"],
                                "other": x["other"], "careful": x["careful"]} for x in facts if x["verdict"] != "onbekend"]})
     order = {"kans": 0, "risico": 1, "neutraal": 2}
-    out.sort(key=lambda q: (order[q["tag"]], -q["weight"]))
-    core = [q["key"] for q in out if q["tag"] != "neutraal"][:4] or [q["key"] for q in out][:3]
-    return {"competitor": cname, "questions": out, "core": core, "blocks": BLOCKS, "technique": TECHNIQUE,
+    out.sort(key=lambda q: (not q["focus"], not q["priority"], order[q["tag"]], -q["weight"]))
+    focus = [q["key"] for q in out if q["focus"]]
+    core = list(dict.fromkeys(focus[:4] + [q["key"] for q in out if q["priority"]][:2]
+                              + [q["key"] for q in out if q["tag"] != "neutraal"]))[:6] or [q["key"] for q in out][:4]
+    return {"competitor": cname, "market": market, "questions": out, "core": core, "blocks": BLOCKS, "layers": LAYERS,
+            "technique": TECHNIQUE, "prevent": prevent_list(db, situation, provider_id),
             "note": "Vraag eerst, vertel daarna. De vragen gaan over de situatie van de klant, niet over verzekeraars."}
 
 
 # ---------------------------------------------------------------- 3. bezwarenbank
-def _scripts(db: Session, key: str) -> list[dict]:
+def _scripts(db: Session, key: str, situation: str | None = None) -> list[dict]:
+    """Goedgekeurde antwoorden; die voor deze gesprekssituatie eerst, die voor een andere situatie niet."""
     rows = db.scalars(select(ObjectionScript).where(ObjectionScript.objection_key == key, ObjectionScript.status == "goedgekeurd")
                       .order_by(ObjectionScript.created_at.desc())).all()
-    return [{"id": s.id, "text": s.text, "author": s.author} for s in rows[:3]]
+    rows = [r for r in rows if not r.situation or r.situation == situation]
+    rows.sort(key=lambda r: r.situation != situation)
+    return [{"id": s.id, "text": s.text, "author": s.author, "situation": s.situation} for s in rows[:3]]
 
 
 def _step(step: str, text: str, note: str | None = None, sources: list | None = None) -> dict:
     return {"step": step, "text": text, "note": note, "sources": sources or []}
 
 
-def objection(db: Session, key: str, provider_id: int, vehicle: str | None = "auto", level: str | None = None,
-              persona: str | None = None, skip: str | None = None) -> dict:
+def objection(db: Session, key: str, provider_id: int | None, vehicle: str | None = "auto", level: str | None = None,
+              persona: str | None = None, skip: str | None = None, situation: str | None = None) -> dict:
     """Antwoord op één bezwaar in vier stappen: erkennen, vragen, onderbouwen, voorstel."""
-    prov, ref, other, pair = _context(db, provider_id, vehicle, level, persona)
-    verd = _verdicts(db, ref, other, level, pair)
-    c = prov.name
+    C = _ctx(db, provider_id, vehicle, level, persona)
+    verd, c = C.verd, C.name
     skipped = _keys(skip)
     if key.startswith("kenmerk:"):
-        return _feature_objection(db, key, verd, c, skipped)
+        return _feature_objection(db, key, verd, c, skipped, situation)
     if key not in OBJECTIONS:
         raise ValueError("Onbekend bezwaar.")
     o = OBJECTIONS[key]
@@ -365,7 +440,7 @@ def objection(db: Session, key: str, provider_id: int, vehicle: str | None = "au
     careful = any(x["careful"] for x in st)
     tools, steps = [], []
     if key == "prijs":
-        price = price_vs_vetera(db, other.id)
+        price = price_vs_vetera(db, C.other.id) if C.other else {"avg_diff_pct": None}
         ptxt = ""
         if price["avg_diff_pct"] is not None:
             d = price["avg_diff_pct"]
@@ -380,7 +455,7 @@ def objection(db: Session, key: str, provider_id: int, vehicle: str | None = "au
                  _step("Voorstel", "Zal ik het verschil per maand voor u uitrekenen, naast wat u ervoor krijgt?")]
         tools.append("prijs")
     elif key == "dekking":
-        honest = [x for x in pair["competitor_better"] if x["key"] not in skipped][:2]
+        honest = [x for x in C.honest if x["key"] not in skipped][:2]
         steps = [_step("Erkennen", "Goed dat u daar kritisch naar kijkt."),
                  _step("Vragen", "Welk onderdeel bedoelt u precies?", "Kies hieronder het kenmerk: dan krijgt u het exacte antwoord."),
                  _step("Onderbouwen", proof or "Er is geen aantoonbaar voordeel van Vetera vastgelegd.",
@@ -421,11 +496,12 @@ def objection(db: Session, key: str, provider_id: int, vehicle: str | None = "au
                  _step("Onderbouwen", "Alles wat ik noem staat in de polisvoorwaarden; die stuur ik mee, zodat u het zelf kunt nalezen."
                        + (" " + proof if proof else ""), "Noem alleen feiten over Vetera die u zeker weet.", srcs),
                  _step("Voorstel", "Zal ik de polisvoorwaarden en de vergelijking meesturen?")]
-    return {"key": key, "label": o["label"], "says": o["says"].format(c=c), "steps": steps, "tools": tools,
-            "careful": CAREFUL if careful else None, "scripts": _scripts(db, key), "note": POLICY_NOTE}
+    return {"key": key, "label": o["label"], "says": o["says"].format(c=C.says_name), "steps": steps, "tools": tools,
+            "careful": CAREFUL if careful else None, "scripts": _scripts(db, key, situation),
+            "note": POLICY_NOTE + (" " + MARKET_NOTE if C.market else "")}
 
 
-def _feature_objection(db: Session, key: str, verd: dict, c: str, skipped: set[str]) -> dict:
+def _feature_objection(db: Session, key: str, verd: dict, c: str, skipped: set[str], situation: str | None = None) -> dict:
     fk = key.split(":", 1)[1]
     x = verd.get(fk)
     if not x:
@@ -463,17 +539,18 @@ def _feature_objection(db: Session, key: str, verd: dict, c: str, skipped: set[s
                        "Zeg nooit ‘dat is daar niet verzekerd’ zonder bron: ontbreken is niet hetzelfde als niet gedekt.")]
     return {"key": key, "label": f, "says": f"Bij {c} is {f.lower()} beter geregeld.", "verdict": x["verdict"],
             "impact": x.get("impact"), "steps": steps, "tools": [], "action": action,
-            "careful": CAREFUL if x.get("careful") else None, "scripts": _scripts(db, key), "note": POLICY_NOTE}
+            "careful": CAREFUL if x.get("careful") else None, "scripts": _scripts(db, key, situation),
+            "note": POLICY_NOTE + (" " + MARKET_NOTE if x.get("market") else "")}
 
 
-def objection_menu(db: Session, provider_id: int, vehicle: str | None = "auto", level: str | None = None,
+def objection_menu(db: Session, provider_id: int | None, vehicle: str | None = "auto", level: str | None = None,
                    persona: str | None = None) -> dict:
-    prov, ref, other, pair = _context(db, provider_id, vehicle, level, persona)
-    verd = _verdicts(db, ref, other, level, pair)
+    C = _ctx(db, provider_id, vehicle, level, persona)
+    verd = C.verd
     order = {"concurrent": 0, "vetera": 1, "anders": 2, "gelijk": 3, "onbekend": 4}
     feats = sorted(verd.values(), key=lambda x: (order[x["verdict"]], -x.get("weight", 2)))
-    return {"competitor": prov.name,
-            "fixed": [{"key": k, "label": o["label"], "says": o["says"].format(c=prov.name)} for k, o in OBJECTIONS.items()],
+    return {"competitor": C.name, "market": C.market,
+            "fixed": [{"key": k, "label": o["label"], "says": o["says"].format(c=C.says_name)} for k, o in OBJECTIONS.items()],
             "features": [{"key": f"kenmerk:{x['key']}", "label": x["feature"], "verdict": x["verdict"]} for x in feats]}
 
 
@@ -491,29 +568,41 @@ def match_objection(db: Session, text: str, provider_id: int | None = None) -> d
                                                            and f" {normalize_text(p.name).split()[0]} " in nq)), None)
     if feats and "dekking" in fixed:
         fixed.remove("dekking")  # het concrete kenmerk is beter dan het algemene bezwaar
+    from .conversation import signals
     return {"keys": feats[:2] + fixed[:2], "provider_id": prov.id if prov else provider_id,
-            "provider": prov.name if prov else None}
+            "provider": prov.name if prov else None, "signals": signals(text)}
+
+
+# ---------------------------------------------------------------- vergelijken (met concurrent of met de markt)
+def compare(db: Session, provider_id: int | None, vehicle: str | None = "auto", level: str | None = None,
+            persona: str | None = None) -> dict:
+    C = _ctx(db, provider_id, vehicle, level, persona)
+
+    def row(x):
+        return {"key": x["key"], "feature": x["feature"], "vetera": x["vetera"], "other": x["other"], "weight": x.get("weight", 2),
+                "impact": x.get("impact"), "careful": x["careful"], "vetera_source": x.get("vetera_source"),
+                "other_source": x.get("other_source")}
+    xs = sorted(C.verd.values(), key=lambda x: -x.get("weight", 2))
+    return {"competitor": C.name, "market": C.market, "note": MARKET_NOTE if C.market else None,
+            "vetera_better": [row(x) for x in xs if x["verdict"] == "vetera"],
+            "competitor_better": [row(x) for x in xs if x["verdict"] == "concurrent"],
+            "unknown": sum(1 for x in xs if x["verdict"] == "onbekend")}
 
 
 # ---------------------------------------------------------------- 4. prijsbezwaar omrekenen
-def price_context(db: Session, provider_id: int, vehicle: str | None = "auto", level: str | None = None,
+def price_context(db: Session, provider_id: int | None, vehicle: str | None = "auto", level: str | None = None,
                   persona: str | None = None, skip: str | None = None) -> dict:
-    prov, ref, other, pair = _context(db, provider_id, vehicle, level, persona)
-    verd = _verdicts(db, ref, other, level, pair)
+    C = _ctx(db, provider_id, vehicle, level, persona)
+    verd = C.verd
     er = verd.get("er_standaard", {})
-    offers = {r["provider_id"]: r for r in offer_stats(db, vehicle)}
-    vp = db.scalars(select(Provider).where(Provider.is_reference.is_(True))).first()
-    price = price_vs_vetera(db, other.id)
-    return {"competitor": prov.name,
+    price = price_vs_vetera(db, C.other.id) if C.other else {"avg_diff_pct": None, "profiles": 0}
+    return {"competitor": C.name, "market": C.market,
             "deductible": {"vetera": er.get("vetera_number"), "other": er.get("other_number"),
                            "vetera_text": er.get("vetera"), "other_text": er.get("other")},
-            "offers": {"vetera": offers.get(vp.id)["median"] if vp and vp.id in offers else None,
-                       "other": offers.get(prov.id)["median"] if prov.id in offers else None,
-                       "other_count": offers.get(prov.id)["count"] if prov.id in offers else 0},
             "profiles": price,
             "strengths": [{"feature": x["feature"], "vetera": x["vetera"], "other": x["other"], "impact": x.get("impact")}
                           for x in _strengths(verd, _keys(skip), n=5)],
-            "note": "Rekent alleen met bedragen die u invoert of die uit vastgelegde offertes komen. Er wordt niets geschat."}
+            "note": "Rekent alleen met de bedragen die de klant noemt; die worden nergens opgeslagen. Er wordt niets geschat."}
 
 
 # ---------------------------------------------------------------- 5. schadeverhalen
@@ -545,10 +634,10 @@ SCENARIOS: list[dict] = [
 ]
 
 
-def scenarios(db: Session, provider_id: int, vehicle: str | None = "auto", level: str | None = None,
+def scenarios(db: Session, provider_id: int | None, vehicle: str | None = "auto", level: str | None = None,
               persona: str | None = None, skip: str | None = None) -> dict:
-    prov, ref, other, pair = _context(db, provider_id, vehicle, level, persona)
-    verd = _verdicts(db, ref, other, level, pair)
+    C = _ctx(db, provider_id, vehicle, level, persona)
+    verd = C.verd
     skipped = _keys(skip)
     out = []
     for s in SCENARIOS:
@@ -565,19 +654,21 @@ def scenarios(db: Session, provider_id: int, vehicle: str | None = "auto", level
                               "sources": _sources(x), "careful": x["careful"]} for x in rows]})
     order = {"vetera": 0, "gemengd": 1, "gelijk": 2, "concurrent": 3}
     out.sort(key=lambda s: (not s["relevant"], order[s["outcome"]]))
-    return {"competitor": prov.name, "scenarios": out,
+    return {"competitor": C.name, "market": C.market, "scenarios": out,
             "note": "Voorbeeld ter illustratie. De uitkomst hangt af van de polisvoorwaarden en de omstandigheden van de schade."}
 
 
 # ---------------------------------------------------------------- 6. spiekbrief per concurrent
-def cheat_sheet(db: Session, provider_id: int, vehicle: str | None = "auto", level: str | None = None,
-                persona: str | None = None) -> dict:
-    prov, ref, other, pair = _context(db, provider_id, vehicle, level, persona)
-    verd = _verdicts(db, ref, other, level, pair)
-    qs = [q for q in discovery(db, provider_id, vehicle, level, persona)["questions"] if q["tag"] != "neutraal"][:3]
+def cheat_sheet(db: Session, provider_id: int | None, vehicle: str | None = "auto", level: str | None = None,
+                persona: str | None = None, situation: str | None = None) -> dict:
+    C = _ctx(db, provider_id, vehicle, level, persona)
+    verd = C.verd
+    qs = [q for q in discovery(db, provider_id, vehicle, level, persona, situation)["questions"] if q["tag"] != "neutraal"][:3]
     since = datetime.now() - timedelta(days=365)
     heard = {}
-    for m in db.scalars(select(Mention).where(Mention.provider_id == prov.id, Mention.created_at >= since)):
+    q = select(Mention).where(Mention.created_at >= since)
+    q = q.where(Mention.provider_id == C.prov.id) if C.prov else q.where(Mention.situation == situation) if situation else q
+    for m in db.scalars(q):
         k = m.objection or REASON_TO_OBJECTION.get(m.reason or "")
         if k:
             heard[k] = heard.get(k, 0) + 1
@@ -588,15 +679,15 @@ def cheat_sheet(db: Session, provider_id: int, vehicle: str | None = "auto", lev
     objs = []
     for k in keys[:3]:
         try:
-            o = objection(db, k, provider_id, vehicle, level, persona)
+            o = objection(db, k, provider_id, vehicle, level, persona, situation=situation)
         except ValueError:
             continue
         objs.append({"key": k, "says": o["says"], "heard": heard.get(k, 0),
                      "answer": " ".join(s["text"] for s in o["steps"] if s["step"] in ("Erkennen", "Onderbouwen", "Voorstel")),
                      "script": o["scripts"][0]["text"] if o["scripts"] else None})
-    honest = pair["competitor_better"][0] if pair["competitor_better"] else None
+    honest = C.honest[0] if C.honest else None
     sc = scenarios(db, provider_id, vehicle, level, persona)["scenarios"]
-    return {"competitor": prov.name, "questions": qs, "objections": objs,
+    return {"competitor": C.name, "market": C.market, "questions": qs, "objections": objs,
             "strengths": [{"feature": x["feature"], "vetera": x["vetera"], "other": x["other"], "careful": x["careful"]}
                           for x in _strengths(verd)],
             "honest": {"feature": honest["feature"], "vetera": honest["vetera"], "other": honest["other"]} if honest else None,
@@ -604,28 +695,57 @@ def cheat_sheet(db: Session, provider_id: int, vehicle: str | None = "auto", lev
 
 
 # ---------------------------------------------------------------- 7. afsluiten en vervolgmail
-def closing(db: Session, provider_id: int, vehicle: str | None = "auto", level: str | None = None,
-            persona: str | None = None, relevant: str | None = None, skip: str | None = None) -> dict:
-    prov, ref, other, pair = _context(db, provider_id, vehicle, level, persona)
-    verd = _verdicts(db, ref, other, level, pair)
-    focus = [k for k in _keys(relevant)]
+def _priority_features(priorities: str | None) -> tuple[list[dict], list[str]]:
+    from .conversation import PRIORITIES
+    ps = [dict(PRIORITIES[k], key=k) for k in (priorities or "").split(",") if k in PRIORITIES][:3]
+    return ps, [f for p in ps for f in p["features"]]
+
+
+def closing(db: Session, provider_id: int | None, vehicle: str | None = "auto", level: str | None = None,
+            persona: str | None = None, relevant: str | None = None, skip: str | None = None,
+            priorities: str | None = None, situation: str | None = None) -> dict:
+    from .conversation import SITUATIONS
+    C = _ctx(db, provider_id, vehicle, level, persona)
+    verd, c = C.verd, C.name
+    ps, pfeat = _priority_features(priorities)
+    focus = pfeat + [k for k in _keys(relevant) if k not in pfeat]
     st = _strengths(verd, _keys(skip), focus, n=3)
     names = [x["feature"].lower() for x in st]
     sugg = []
-    if len(names) >= 2:
-        sugg.append(f"Samengevat: voor u tellen vooral {names[0]} en {names[1]}, en daar is Vetera ruimer. Zal ik de aanvraag klaarzetten?")
-    elif names:
-        sugg.append(f"Samengevat: {names[0]} is voor u belangrijk, en daar is Vetera ruimer. Zal ik de aanvraag klaarzetten?")
-    sugg += [f"Zal ik de offerte vandaag mailen{', met de passage over ' + names[0] + ' erbij' if names else ''}?",
-             "Wat heeft u nog nodig om een besluit te nemen?",
-             "Zal ik later deze week even bellen om uw vragen te beantwoorden?"]
+    # terugverwijzen naar wat de klant zelf het belangrijkst noemde
+    for p in ps:
+        hit = next((verd[k] for k in p["features"] if k in verd and verd[k]["verdict"] == "vetera"), None)
+        worse = next((verd[k] for k in p["features"] if k in verd and verd[k]["verdict"] == "concurrent"), None)
+        if hit:
+            sugg.append(f"U zei dat {p['label'].lower()} voor u het belangrijkst is. Daar is Vetera ruimer: "
+                        f"{hit['feature'].lower()} is bij ons {hit['vetera']}. Zal ik het zo voor u vastleggen?")
+            break
+        if worse:
+            who = "het bij de meeste verzekeraars" if C.market else f"{c}"
+            sugg.append(f"U noemde {p['label'].lower()} als belangrijk. Eerlijk is eerlijk: op {worse['feature'].lower()} is "
+                        f"{who} ruimer ({worse['other']}; bij Vetera {worse['vetera']}). Weegt dat voor u zwaarder dan de "
+                        "andere punten die we bespraken?")
+            break
+    if not sugg:
+        if len(names) >= 2:
+            sugg.append(f"Samengevat: voor u tellen vooral {names[0]} en {names[1]}, en daar is Vetera ruimer. Zal ik de aanvraag klaarzetten?")
+        elif names:
+            sugg.append(f"Samengevat: {names[0]} is voor u belangrijk, en daar is Vetera ruimer. Zal ik de aanvraag klaarzetten?")
+    sit = SITUATIONS.get(situation or "")
+    if sit:
+        sugg += [x for x in sit["closing"] if x not in sugg]
+    else:
+        sugg += [f"Zal ik de offerte vandaag mailen{', met de passage over ' + names[0] + ' erbij' if names else ''}?",
+                 "Wat heeft u nog nodig om een besluit te nemen?",
+                 "Zal ik later deze week even bellen om uw vragen te beantwoorden?"]
     lines = [f"- {x['feature']}: bij Vetera {x['vetera']}." for x in st]
     mail = ("Beste {naam},\n\nDank voor het prettige gesprek. Zoals afgesproken zet ik de belangrijkste punten voor u op een rij.\n\n"
             + ("Wat voor u belangrijk is, en hoe dat bij Vetera geregeld is:\n" + "\n".join(lines) + "\n\n" if lines else "")
             + "Ik stuur de polisvoorwaarden mee, zodat u alles rustig kunt nalezen. " + POLICY_NOTE + "\n\n"
             "Heeft u nog vragen? Ik hoor het graag.\n\nMet vriendelijke groet,\n{adviseur}\nVetera")
-    return {"competitor": prov.name, "suggestions": sugg, "mail": mail, "points": [x["key"] for x in st],
-            "note": "{naam} en {adviseur} vult u zelf in; de naam van de klant wordt niet opgeslagen en niet naar AI gestuurd."}
+    return {"competitor": c, "market": C.market, "suggestions": sugg[:5], "mail": mail, "points": [x["key"] for x in st],
+            "sensitive": bool(sit and sit.get("sensitive")), "trial_close": sit["trial_close"] if sit else None,
+            "note": "{naam} en {adviseur} vult u zelf in uw mailprogramma in; de klant wordt nergens in deze tool vastgelegd."}
 
 
 TONE_RULES: list[tuple[str, str]] = [
@@ -639,10 +759,26 @@ TONE_RULES: list[tuple[str, str]] = [
 ]
 
 
-def tone_check(text: str) -> list[dict]:
+SENSITIVE_RULES: list[tuple[str, str]] = [
+    (r"\bvandaag\b|\bnu meteen\b|\bsnel beslissen|\bkorting\b|\baanbieding\b|\bactie\b",
+     "Gevoelig gesprek: geen haast, korting of aanbieding; de klant bepaalt het tempo."),
+    (r"\bafsluiten\b|\btekenen\b", "Gevoelig gesprek: bied rust en informatie, geen afsluitdruk."),
+]
+BEHOUD_RULES: list[tuple[str, str]] = [
+    (r"\bfout\b|\bvergissing\b|spijt krijgen|\bdom\b", "Behoudgesprek: geen oordeel over de keuze van de klant of de ander."),
+]
+
+
+def tone_check(text: str, situation: str | None = None) -> list[dict]:
+    from .conversation import SITUATIONS
     t = (text or "").lower()
     out = []
-    for pat, why in TONE_RULES:
+    rules = list(TONE_RULES)
+    if (SITUATIONS.get(situation or "") or {}).get("sensitive"):
+        rules += SENSITIVE_RULES
+    if situation == "behoud":
+        rules += BEHOUD_RULES
+    for pat, why in rules:
         m = re.search(pat, t)
         if m:
             out.append({"match": m.group(0), "why": why})
@@ -663,10 +799,17 @@ def _valid_objection(db: Session, key: str | None) -> str | None:
 
 
 def record(db: Session, data: dict) -> dict:
-    """Leg de afloop van een gesprek vast (zonder persoonsgegevens): concurrent, bezwaar, argument, afloop."""
-    prov = db.get(Provider, int(data.get("provider_id") or 0))
-    if not prov or prov.is_reference:
+    """Leg de afloop van een gesprek vast (zonder persoonsgegevens): situatie, koopstijl, concurrent (of geen), bezwaar,
+    argument, afloop."""
+    from .conversation import SITUATIONS, STYLES
+    pid = int(data.get("provider_id") or 0)
+    prov = db.get(Provider, pid) if pid else None
+    if pid and (not prov or prov.is_reference):
         raise ValueError("Kies een concurrent.")
+    situation = data.get("situation") if data.get("situation") in SITUATIONS else None
+    style = data.get("style") if data.get("style") in STYLES else None
+    if not prov and not situation:
+        raise ValueError("Kies een concurrent of een gesprekssituatie.")
     obj = _valid_objection(db, data.get("objection"))
     arg = data.get("argument")
     if arg and not (arg in ("prijs", "geen") or db.scalars(select(Feature).where(Feature.key == arg)).first()):
@@ -674,11 +817,11 @@ def record(db: Session, data: dict) -> dict:
     reason = data.get("reason") if data.get("reason") in REASONS else (
         "prijs" if obj == "prijs" else "dekking" if obj and (obj == "dekking" or obj.startswith("kenmerk:")) else None)
     outcome = data.get("outcome") if data.get("outcome") in ("behouden", "verloren", "onbekend") else None
-    m = Mention(provider_id=prov.id, reason=reason, outcome=outcome, argument=arg, objection=obj,
-                adviser=_name(data.get("adviser")))
+    m = Mention(provider_id=prov.id if prov else None, reason=reason, outcome=outcome, argument=arg, objection=obj,
+                adviser=_name(data.get("adviser")), situation=situation, style=style)
     db.add(m)
     db.commit()
-    return {"id": m.id, "objection": obj, "outcome": outcome}
+    return {"id": m.id, "objection": obj, "outcome": outcome, "situation": situation, "style": style}
 
 
 def _label(db: Session, key: str) -> str:
@@ -709,22 +852,25 @@ def objection_stats(db: Session, days: int = 180) -> list[dict]:
                                                            ObjectionScript.status != "afgewezen")
                              .order_by(ObjectionScript.created_at.desc())).all()
         out.append({**r, "rate": round(100 * r["kept"] / n) if n else None,
-                    "scripts": [{"id": s.id, "text": s.text, "author": s.author, "status": s.status} for s in scripts]})
+                    "scripts": [{"id": s.id, "text": s.text, "author": s.author, "status": s.status,
+                                 "situation": s.situation} for s in scripts]})
     return sorted(out, key=lambda r: (-r["used"], r["label"]))
 
 
-def propose_script(db: Session, key: str, text: str, author: str | None) -> dict:
+def propose_script(db: Session, key: str, text: str, author: str | None, situation: str | None = None) -> dict:
+    from .conversation import SITUATIONS
     key = _valid_objection(db, key)
     text = (text or "").strip()
+    situation = situation if situation in SITUATIONS else None
     if not key or len(text) < 10:
         raise ValueError("Kies een bezwaar en schrijf een antwoord van minstens een zin.")
-    warn = [w for w in tone_check(text) if w["match"]]
+    warn = [w for w in tone_check(text, situation) if w["match"]]
     if warn:
         raise ValueError("Pas de tekst aan: " + warn[0]["why"])
-    s = ObjectionScript(objection_key=key, text=text[:1500], author=(author or "").strip()[:60] or None)
+    s = ObjectionScript(objection_key=key, text=text[:1500], author=(author or "").strip()[:60] or None, situation=situation)
     db.add(s)
     db.flush()
-    audit(db, "objection_script", s.id, "voorgesteld", {"bezwaar": key, "door": s.author})
+    audit(db, "objection_script", s.id, "voorgesteld", {"bezwaar": key, "door": s.author, "situatie": situation})
     db.commit()
     return {"id": s.id, "status": s.status}
 
@@ -773,7 +919,10 @@ ANSWER_TYPES = {
 }
 
 
-def practice_quiz(db: Session, vehicle: str = "auto", n: int = 8, seed: int | None = None) -> list[dict]:
+def practice_quiz(db: Session, vehicle: str = "auto", n: int = 8, seed: int | None = None, kind: str | None = None) -> list[dict]:
+    if kind == "stijl":
+        from .conversation import style_quiz
+        return style_quiz(max(2, n * 2 // 3), seed)[:n]
     rnd = random.Random(seed)
     ref = _vetera_product(db, vehicle)
     pool = []
@@ -810,93 +959,13 @@ def practice_quiz(db: Session, vehicle: str = "auto", n: int = 8, seed: int | No
     return out[:n]
 
 
-# ---------------------------------------------------------------- opvolglijst (geen persoonsgegevens)
+# ---------------------------------------------------------------- hulpfunctie voornaam adviseur
 NAME_RE = re.compile(r"[^\w .'-]", re.UNICODE)
-# een referentie is een nummer of korte code, geen naam/adres/telefoon/e-mail
-REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,59}$")
-PII_HINTS = re.compile(r"@|\b0\d{9}\b|\+31|\b\d{4}\s?[A-Za-z]{2}\b|(straat|weg|laan|plein|dijk|kade|singel|gracht)\b", re.I)
 
 
 def _name(s: str | None) -> str | None:
     s = NAME_RE.sub("", (s or "").strip())[:60].strip()
     return s or None
-
-
-def _reference(s: str | None) -> str:
-    s = (s or "").strip()
-    if not s:
-        raise ValueError("Vul een eigen referentie in, bijvoorbeeld het offertenummer.")
-    words = [w for w in re.split(r"[\s._/-]+", s) if w.isalpha()]
-    looks_like_name = any(len(w) > 4 and not w.isupper() for w in words)
-    if not REF_RE.match(s) or PII_HINTS.search(s) or not re.search(r"\d", s) or looks_like_name:
-        raise ValueError("Gebruik een referentie met cijfers (bijv. offertenummer), geen naam, adres, telefoon of e-mail.")
-    return s
-
-
-def _followup_dict(db: Session, f) -> dict:
-    prov = db.get(Provider, f.provider_id) if f.provider_id else None
-    today = datetime.now().date()
-    return {"id": f.id, "reference": f.reference, "due_date": f.due_date.isoformat(), "adviser": f.adviser,
-            "provider_id": f.provider_id, "provider": prov.name if prov else None,
-            "objection": f.objection, "objection_label": _label(db, f.objection) if f.objection else None,
-            "status": f.status, "overdue": f.status == "open" and f.due_date < today,
-            "today": f.status == "open" and f.due_date == today}
-
-
-def followups(db: Session, adviser: str | None = None, status: str | None = "open") -> dict:
-    from ..models import FollowUp
-    q = select(FollowUp).order_by(FollowUp.due_date, FollowUp.id)
-    if status:
-        q = q.where(FollowUp.status == status)
-    name = _name(adviser)
-    if name:
-        q = q.where(func.lower(FollowUp.adviser) == name.lower())
-    rows = [_followup_dict(db, f) for f in db.scalars(q)]
-    return {"items": rows, "today": sum(1 for r in rows if r["today"] or r["overdue"]),
-            "note": "Alleen een eigen referentie en datum; geen naam, telefoon of e-mail van de klant."}
-
-
-def add_followup(db: Session, data: dict) -> dict:
-    from datetime import date as _date
-
-    from ..models import FollowUp
-    ref = _reference(data.get("reference"))
-    try:
-        due = _date.fromisoformat(str(data.get("due_date") or ""))
-    except ValueError as exc:
-        raise ValueError("Kies een terugbeldatum.") from exc
-    pid = int(data.get("provider_id") or 0) or None
-    if pid and not db.get(Provider, pid):
-        pid = None
-    f = FollowUp(reference=ref, due_date=due, adviser=_name(data.get("adviser")), provider_id=pid,
-                 objection=_valid_objection(db, data.get("objection")), status="open")
-    db.add(f)
-    db.commit()
-    return _followup_dict(db, f)
-
-
-def update_followup(db: Session, fid: int, data: dict) -> dict:
-    from datetime import date as _date
-
-    from ..models import FollowUp
-    f = db.get(FollowUp, fid)
-    if not f:
-        raise ValueError("Afspraak niet gevonden.")
-    if data.get("status") in ("open", "afgerond"):
-        f.status = data["status"]
-    if data.get("due_date"):
-        f.due_date = _date.fromisoformat(str(data["due_date"]))
-    db.commit()
-    return _followup_dict(db, f)
-
-
-def delete_followup(db: Session, fid: int) -> dict:
-    from ..models import FollowUp
-    f = db.get(FollowUp, fid)
-    if f:
-        db.delete(f)
-        db.commit()
-    return {"ok": True}
 
 
 # ---------------------------------------------------------------- 12. mijn voortgang (geen ranglijst)
@@ -911,7 +980,7 @@ def my_progress(db: Session, name: str | None, days: int = 90) -> dict:
     kept = sum(1 for m in ms if m.outcome == "behouden")
     lost = sum(1 for m in ms if m.outcome == "verloren")
     quiz = {}
-    for kind in ("quiz", "bezwaren"):
+    for kind in ("quiz", "bezwaren", "stijl"):
         rs = db.scalars(select(QuizResult).where(func.lower(QuizResult.name) == low, QuizResult.kind == kind,
                                                  QuizResult.created_at >= since).order_by(QuizResult.created_at)).all()
         quiz[kind] = {"rounds": len(rs), "best": max((round(100 * r.score / r.total) for r in rs if r.total), default=None),
@@ -943,16 +1012,18 @@ def my_progress(db: Session, name: str | None, days: int = 90) -> dict:
 
 
 # ---------------------------------------------------------------- 13. klantvergelijking (één A4, klanttaal)
-def client_sheet(db: Session, provider_id: int, vehicle: str | None = "auto", level: str | None = None,
+def client_sheet(db: Session, provider_id: int | None, vehicle: str | None = "auto", level: str | None = None,
                  persona: str | None = None, relevant: str | None = None, skip: str | None = None,
-                 answers: str | None = None) -> dict:
+                 answers: str | None = None, priorities: str | None = None) -> dict:
     """Bijlage voor de klant: wat speelt er (eigen woorden van de klant), en hoe dat bij Vetera en de genoemde
-    verzekeraar geregeld is. Alleen punten met een gecontroleerde bron aan beide kanten; eerlijk waar de ander ruimer is."""
-    prov, ref, other, pair = _context(db, provider_id, vehicle, level, persona)
-    verd = _verdicts(db, ref, other, level, pair)
-    focus, skipped = list(_keys(relevant)), _keys(skip)
-
-    fm = current_findings(db, [ref.id, other.id], level)
+    verzekeraar (of de markt) geregeld is. Alleen punten met een vastgezette of gecontroleerde bron, of een geverifieerd
+    citaat; eerlijk waar de ander ruimer is."""
+    C = _ctx(db, provider_id, vehicle, level, persona)
+    verd = C.verd
+    ps, pfeat = _priority_features(priorities)
+    focus = pfeat + [k for k in _keys(relevant) if k not in pfeat]
+    skipped = _keys(skip)
+    fm = current_findings(db, [C.ref.id] + ([C.other.id] if C.other else []), level)
     fid = {f.key: f.id for f in db.scalars(select(Feature))}
 
     def trusted(prod_id: int, key: str) -> bool:
@@ -960,7 +1031,7 @@ def client_sheet(db: Session, provider_id: int, vehicle: str | None = "auto", le
         return bool(f and (f.locked or f.quote_verified or f.review_status in ("goedgekeurd", "gecorrigeerd")))
 
     def ok(x):  # alleen wat door een mens is vastgezet/gecontroleerd of letterlijk in het document staat
-        return trusted(ref.id, x["key"]) and trusted(other.id, x["key"])
+        return trusted(C.ref.id, x["key"]) and (C.market or trusted(C.other.id, x["key"]))
 
     def row(x):
         return {"key": x["key"], "feature": x["feature"], "impact": x.get("impact") or IMPACT.get(x["key"]),
@@ -974,9 +1045,11 @@ def client_sheet(db: Session, provider_id: int, vehicle: str | None = "auto", le
     better = [row(x) for x in shown if x["verdict"] == "vetera"][:5]
     honest = [row(x) for x in shown if x["verdict"] == "concurrent" and (not focus or x["key"] in focus)][:2]
     same = [row(x) for x in shown if x["verdict"] in ("gelijk", "anders") and x["key"] in focus][:3]
-    return {"competitor": prov.name, "vehicle": vehicle, "date": datetime.now().date().isoformat(),
-            "situation": summarize(parse_answers(answers))["parts"],
+    return {"competitor": "de meeste verzekeraars" if C.market else C.name, "market": C.market, "vehicle": vehicle,
+            "date": datetime.now().date().isoformat(),
+            "situation": summarize(parse_answers(answers))["parts"], "priorities": [p["label"] for p in ps],
             "better": better, "honest": honest, "same": same,
             "left_out": sum(1 for x in cand if not ok(x)),
             "note": "Gebaseerd op de openbare polisvoorwaarden zoals vastgelegd op de genoemde datum. " + POLICY_NOTE +
+                    (" De vergelijking met de markt gaat over wat de meeste Nederlandse aanbieders doen." if C.market else "") +
                     " Aan dit overzicht kunnen geen rechten worden ontleend; acceptatie en premie volgen uit de aanvraag."}

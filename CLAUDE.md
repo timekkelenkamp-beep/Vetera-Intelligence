@@ -51,10 +51,15 @@ de backend op http://127.0.0.1:3000.
   `practice_quiz` (`QuizResult.kind="bezwaren"`); migratie 0013. AI: `ai_tasks.roleplay` en `followup_mail` (dry_run).
   Vangrail: onbekend nooit als 'niet verzekerd'; ongecontroleerde bron → `careful`; klantnaam niet opslaan/niet naar AI.
   Frontend `pages/SalesCoach.tsx`, `pages/Practice.tsx`, tab Bezwaren in `MarketInsight.tsx`.
-  Vraagtechniek: `SPIN` (open/probe/implication/payoff/summary/block), `TECHNIQUE`, `summarize`; opvolglijst `FollowUp`
-  (alleen referentie met cijfers, `_reference` weigert naam/adres/telefoon/e-mail), `my_progress` (geen ranglijst),
+  Vraagtechniek: `SPIN` (open/probe/implication/payoff/summary/block), `TECHNIQUE`, `summarize`; `my_progress` (geen ranglijst),
   `client_sheet` (alleen vastgezette/gecontroleerde/geverifieerde gegevens); migratie 0014. Adviseur-start (`Home.tsx`) rendert
   `SalesCoach embedded`; `?tel=1` = telefoonstand (App.tsx, zonder menu); `/klantvergelijking` is printweergave.
+  Nooit klant- of offertegegevens opslaan: geen opvolglijst, geen offertes vastleggen, geen klantnaamveld (migratie 0015).
+- `app/services/conversation.py`: het gesprek leiden. `SITUATIONS` (doel, opening/agenda, focus, prevent, trial_close,
+  closing, donts, sensitive, sales), `STYLES`, `PROFILES`, `PRIORITIES` (top 3 → kenmerken), `PREVENT`, `EXTRA_QUESTIONS`
+  in `LAYERS`, `signals`, `plan`, `style_quiz`, `situation_stats`. Marktmodus in `sales._ctx`/`Ctx` (geen concurrent →
+  `market.market_standard`); routes met `{provider_id}` accepteren 0. `Mention.provider_id` mag leeg zijn (dan situatie verplicht);
+  `Mention.situation/style`, `ObjectionScript.situation`. Router: `/sales/meta`, `/plan`, `/signals`, `/situation-stats`, `/compare/{pid}`.
 - `app/services/teamlead.py`: `worklist`, `weekly`, `vetera_priorities` (invulhulp). `app/services/ai_guard.py`: teamleidercode
   (`ai_code_hash`, nooit teruggeven in `/settings`); dependency op de ai-router en `/startpack/analyze`. Nieuwe AI-routes buiten
   de ai-router altijd `dependencies=[Depends(require_ai_code)]` geven. Frontend stuurt `X-AI-Code` uit sessionStorage

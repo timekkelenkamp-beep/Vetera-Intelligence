@@ -261,16 +261,19 @@ function Weights() {
 function ObjectionBoard() {
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["sales-stats"], queryFn: () => api.get<any[]>("/sales/stats") });
-  const [draft, setDraft] = React.useState<{ key: string; text: string } | null>(null);
+  const meta = useQuery({ queryKey: ["sales-meta"], queryFn: () => api.get("/sales/meta"), staleTime: Infinity });
+  const [draft, setDraft] = React.useState<{ key: string; text: string; situation: string } | null>(null);
   if (!data) return <Loading />;
+  const sitLabel = (k: string) => meta.data?.situations.find((x: any) => x.key === k)?.short || k;
   const refresh = () => qc.invalidateQueries({ queryKey: ["sales-stats"] });
   const status = async (id: number, s: string) => { try { await api.patch(`/sales/scripts/${id}`, { status: s }); refresh(); } catch (e: any) { toast.error(e.message); } };
   const add = async () => {
     if (!draft) return;
-    try { const r = await api.post("/sales/scripts", { objection_key: draft.key, text: draft.text, author: "teamleider" }); await api.patch(`/sales/scripts/${r.id}`, { status: "goedgekeurd" }); setDraft(null); refresh(); toast.success("Vastgezet"); } catch (e: any) { toast.error(e.message); }
+    try { const r = await api.post("/sales/scripts", { objection_key: draft.key, text: draft.text, author: "teamleider", situation: draft.situation || undefined }); await api.patch(`/sales/scripts/${r.id}`, { status: "goedgekeurd" }); setDraft(null); refresh(); toast.success("Vastgezet"); } catch (e: any) { toast.error(e.message); }
   };
   return (
     <div className="space-y-4">
+      <SituationStats />
       <p className="text-[13px] text-ink-muted">Bezwaren uit de Gesprekscoach, met hoe vaak de klant daarna bij Vetera bleef of koos. Zet antwoorden die werken vast: adviseurs zien ze dan bovenaan bij dat bezwaar.</p>
       <Card className="divide-y divide-line">
         {data.map((o) => (
@@ -283,25 +286,58 @@ function ObjectionBoard() {
                   <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded-full bg-surface"><div className="h-2 rounded-full bg-[#00a383]" style={{ width: `${o.rate}%` }} /></div><b className="text-[12.5px] tabular">{o.rate}%</b></div>
                 )}
               </div>
-              <button onClick={() => setDraft(draft?.key === o.key ? null : { key: o.key, text: "" })} className="text-[12.5px] font-semibold text-accent hover:underline">Antwoord vastzetten</button>
+              <button onClick={() => setDraft(draft?.key === o.key ? null : { key: o.key, text: "", situation: "" })} className="text-[12.5px] font-semibold text-accent hover:underline">Antwoord vastzetten</button>
             </div>
             {o.scripts.map((s: any) => (
               <div key={s.id} className="mt-2 flex flex-wrap items-start gap-2 rounded-[10px] bg-surface px-3 py-2 text-[13px]">
                 <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", s.status === "goedgekeurd" ? "bg-[#e3f7f1] text-[#00775f]" : "bg-[#fff1d9] text-[#9a6300]")}>{s.status === "goedgekeurd" ? "vastgezet" : "voorstel"}</span>
-                <span className="min-w-0 flex-1">“{s.text}”{s.author && <span className="text-ink-faint"> ({s.author})</span>}</span>
+                <span className="min-w-0 flex-1">“{s.text}”{s.author && <span className="text-ink-faint"> ({s.author})</span>}{s.situation && <span className="ml-1 rounded-full bg-white px-1.5 text-[11px] font-bold text-ink-muted">alleen: {sitLabel(s.situation)}</span>}</span>
                 {s.status !== "goedgekeurd" && <button onClick={() => status(s.id, "goedgekeurd")} className="font-semibold text-[#00775f] hover:underline">Vastzetten</button>}
                 <button onClick={() => status(s.id, "afgewezen")} className="font-semibold text-[#c0332b] hover:underline">{s.status === "goedgekeurd" ? "Weghalen" : "Afwijzen"}</button>
               </div>
             ))}
             {draft?.key === o.key && (
               <div className="mt-2 flex gap-2">
-                <input autoFocus value={draft?.text || ""} onChange={(e) => setDraft({ key: o.key, text: e.target.value })} placeholder="Het antwoord dat adviseurs bovenaan zien" aria-label="Antwoord" className="h-9 flex-1 rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" />
+                <input autoFocus value={draft?.text || ""} onChange={(e) => setDraft({ ...draft!, text: e.target.value })} placeholder="Het antwoord dat adviseurs bovenaan zien" aria-label="Antwoord" className="h-9 flex-1 rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" />
+                <select aria-label="Voor situatie" value={draft?.situation || ""} onChange={(e) => setDraft({ ...draft!, situation: e.target.value })} className="h-9 rounded-[10px] border-0 bg-surface px-2 text-[13px] ring-1 ring-line">
+                  <option value="">Alle situaties</option>
+                  {(meta.data?.situations || []).map((x: any) => <option key={x.key} value={x.key}>{x.short}</option>)}
+                </select>
                 <button onClick={add} className="rounded-[10px] bg-[#00866f] px-3 text-[13px] font-bold text-white">Opslaan</button>
               </div>
             )}
           </div>
         ))}
       </Card>
+    </div>
+  );
+}
+
+function SituationStats() {
+  const { data } = useQuery({ queryKey: ["situation-stats"], queryFn: () => api.get("/sales/situation-stats") });
+  if (!data) return <Loading />;
+  const Block = ({ title, rows, empty }: { title: string; rows: any[]; empty: string }) => (
+    <Card className="p-5">
+      <div className="mb-2 text-[15px] font-extrabold">{title}</div>
+      {!rows.length ? <p className="text-[13px] text-ink-muted">{empty}</p> : (
+        <ul className="space-y-2">
+          {rows.map((r) => (
+            <li key={r.key} className="grid grid-cols-[1fr_120px] items-center gap-3 text-[13px]">
+              <div className="min-w-0"><div className="truncate font-semibold">{r.label}</div><div className="text-[12px] text-ink-muted">{r.used}× · {r.kept} gekozen · {r.lost} elders{r.top_objection ? ` · vaakst: ${r.top_objection.toLowerCase()}` : ""}</div></div>
+              {r.rate == null ? <span className="text-right text-[12px] text-ink-faint">nog geen afloop</span> : (
+                <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded-full bg-surface"><div className="h-2 rounded-full bg-[#00a383]" style={{ width: `${r.rate}%` }} /></div><b className="text-[12.5px] tabular">{r.rate}%</b></div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Block title="Per gesprekssituatie" rows={data.situations} empty="Nog geen gesprekken met een situatie vastgelegd." />
+      <Block title="Per koopstijl" rows={data.styles} empty="Nog geen gesprekken met een koopstijl vastgelegd." />
+      <p className="text-[12px] text-ink-muted lg:col-span-2">Laatste {data.days} dagen, uit ‘Hoe liep het af?’ in de Gesprekscoach. Alleen situatie, koopstijl, bezwaar en afloop; nooit klantgegevens. Bij weinig gesprekken: lees dit als eerste indicatie.</p>
     </div>
   );
 }

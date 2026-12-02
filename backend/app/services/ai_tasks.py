@@ -635,20 +635,28 @@ def _pair_context(db: Session, provider_id: int, vehicle: str | None, keys: list
 
 
 def roleplay(db: Session, provider_id: int, vehicle: str | None, persona: str | None, messages: list[dict],
-             finish: bool, dry_run: bool) -> dict:
-    """Oefengesprek: de AI speelt een klant die nu bij een concurrent zit, en geeft op verzoek feedback als coach."""
+             finish: bool, dry_run: bool, situation: str | None = None, style: str | None = None) -> dict:
+    """Oefengesprek: de AI speelt een klant (situatie en koopstijl naar keuze), en geeft op verzoek feedback als coach."""
+    from .conversation import SITUATIONS, STYLES
     from .weighing import PERSONAS
     prov, ref, other, ctx = _pair_context(db, provider_id, vehicle)
     hint = PERSONAS[persona]["hint"] if persona in PERSONAS else "een gewone liefhebber"
+    sit, st = SITUATIONS.get(situation or ""), STYLES.get(style or "")
+    who = (f"een klant in deze situatie: {sit['label'].lower()}. Als de klant nog geen verzekering heeft, vergelijkt hij "
+           f"met wat hij gehoord heeft over {prov.name}" if sit and sit["competitor"] == "geen"
+           else f"een klant die nu verzekerd is bij {prov.name}" + (f" (situatie: {sit['label'].lower()})" if sit else ""))
+    manner = (f" Koopstijl: {st['label'].lower()}; signaal: {st['signal']}." if st else "")
+    coach = (f" Beoordeel in de feedback ook of de adviseur paste bij deze situatie (doel: {sit['goal']}) en of hij de "
+             f"valkuilen vermeed: {' '.join(sit['donts'])}" if sit and finish else "")
     system = BASE_RULES + f"""
-Je helpt een adviseur van Vetera oefenen. Je speelt een klant die nu verzekerd is bij {prov.name}. Profiel van de
-klant: {hint}. Je bent vriendelijk maar kritisch. Breng in de loop van het gesprek twee tot drie bezwaren in die passen
+Je helpt een adviseur van Vetera oefenen. Je speelt {who}. Profiel van de
+klant: {hint}.{manner} Je bent vriendelijk maar kritisch. Breng in de loop van het gesprek twee tot drie bezwaren in die passen
 bij de echte verschillen in de gegevens (bijvoorbeeld een punt waar {prov.name} ruimer is, de prijs, of 'ik zit er al
 jaren'). Antwoord in 'reply' als klant, in één tot drie korte zinnen, in de spreektaal van een klant. Verzin geen
 feiten over verzekeraars; noem als klant alleen wat in de gegevens staat of wat een klant redelijkerwijs zou zeggen.
 """ + ("""Het gesprek is afgelopen. Laat 'reply' leeg. Geef in 'feedback' als coach: wat ging goed (good), welke sterke
 punten van Vetera de adviseur miste met bron-id's (missed), welke beweringen van de adviseur niet door de gegevens
-worden gesteund of te stellig waren (unsupported_claims), en één concrete tip.""" if finish else
+worden gesteund of te stellig waren (unsupported_claims), en één concrete tip.""" + coach if finish else
        "Laat alle velden in 'feedback' leeg (lege lijsten en lege tip).")
     turns = [{"role": "klant" if m.get("role") == "klant" else "adviseur", "text": str(m.get("text") or "")[:600]}
              for m in (messages or [])][-20:]

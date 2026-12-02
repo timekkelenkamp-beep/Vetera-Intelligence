@@ -272,13 +272,7 @@ export function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer",
         <Column title="Anders geregeld" icon={<ArrowLeftRight className="h-4 w-4" />} items={data.different} tone="diff" other={name} pid={pid} accent="#2a78d6" empty="Geen afwijkingen gevonden." />
       </div>
 
-      {inCoach ? (
-        <Card className="p-5">
-          <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Megaphone className="h-5 w-5 text-[#f2994a]" /> Offerte van {name} gezien?</div>
-          <p className="text-[12.5px] text-ink-muted">Leg de premie vast; zo groeit het prijsbeeld. Bezwaren en de afloop leg je vast bij de stappen Bezwaren en Afsluiten.</p>
-          <OfferForm pid={pid} name={name} level={level} vehicle={vehicle} />
-        </Card>
-      ) : (
+      {inCoach ? null : (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
         <Card className="p-5">
           <div className="mb-3 flex items-center gap-2 text-[15px] font-extrabold"><MessageCircleQuestion className="h-5 w-5 text-[#7b5cf0]" /> Als de klant zegt…</div>
@@ -321,7 +315,6 @@ export function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer",
               {mention.outcome && mention.argument && <div className="text-[12px] text-[#00775f]">Dank je! De teamleider ziet zo welke argumenten werken.</div>}
             </div>
           )}
-          <OfferForm pid={pid} name={name} level={level} vehicle={vehicle} />
           <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
             <Button size="sm" variant="primary" icon={<MessagesSquare className="h-3.5 w-3.5" />} onClick={() => nav(`/gesprek?c=${pid}${vehicle !== "auto" ? `&v=${vehicle}` : ""}${persona ? `&k=${persona}` : ""}`)}>Gesprekscoach</Button>
             <Button size="sm" variant="outline" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => window.open(`/spiek/${pid}?v=${vehicle}${level ? `&level=${level}` : ""}`, "_blank")}>Spiekbrief</Button>
@@ -382,39 +375,6 @@ function HuntBoard() {
         </ol>
       )}
     </Card>
-  );
-}
-
-function OfferForm({ pid, name, level, vehicle }: { pid: number; name: string; level: string; vehicle: string }) {
-  const qc = useQueryClient();
-  const [amount, setAmount] = React.useState("");
-  const [period, setPeriod] = React.useState("maand");
-  const [year, setYear] = React.useState("");
-  const [done, setDone] = React.useState(false);
-  const save = async () => {
-    try {
-      await api.post("/insights/offers", { provider_id: pid, amount, period, level: level || null, vehicle, build_year: year || null });
-      setDone(true); setAmount(""); setYear("");
-      toast.success(`Offerte van ${name} vastgelegd`);
-      ["premiums", "talkcard", "teamlead"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
-    } catch (e: any) { toast.error(e.message); }
-  };
-  return (
-    <div className="mt-4 border-t border-line pt-4">
-      <div className="mb-1 text-[13px] font-bold">Offerte van de klant</div>
-      <p className="mb-2 text-[12px] text-ink-muted">Noemt de klant een premie van {name}? Leg die vast; zo ontstaat een echte prijsvergelijking.{level ? "" : " Kies bovenaan de dekking voor een zuivere vergelijking."}</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-ink-muted">€</span>
-        <input aria-label="Premie" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setDone(false); }} placeholder="bedrag"
-          className="h-9 w-[90px] rounded-[10px] border-0 bg-white px-2.5 text-[13px] ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#f2994a]" />
-        <select aria-label="Periode" value={period} onChange={(e) => setPeriod(e.target.value)} className="h-9 rounded-[10px] border-0 bg-white px-2 text-[13px] ring-1 ring-line">
-          <option value="maand">per maand</option><option value="jaar">per jaar</option>
-        </select>
-        <input aria-label="Bouwjaar" inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value)} placeholder="bouwjaar"
-          className="h-9 w-[90px] rounded-[10px] border-0 bg-white px-2.5 text-[13px] ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#f2994a]" />
-        <Button size="sm" variant="outline" disabled={!amount} onClick={save}>{done ? "Opgeslagen" : "Vastleggen"}</Button>
-      </div>
-    </div>
   );
 }
 
@@ -503,30 +463,6 @@ function ArgumentsCard({ vehicle, level }: { vehicle: string; level: string }) {
           </li>
         ))}
       </ul>
-    </Card>
-  );
-}
-
-function OffersCard({ vehicle }: { vehicle: string }) {
-  const { data } = useQuery({ queryKey: ["offers", vehicle], queryFn: () => api.get<any[]>("/insights/offers", { vehicle }) });
-  const max = Math.max(1, ...(data || []).map((o) => o.max));
-  return (
-    <Card className="p-5">
-      <div className="mb-1 text-[15px] font-extrabold">Prijsbeeld uit offertes van klanten</div>
-      {!data?.length ? <p className="text-[13px] text-ink-muted">Nog geen offertes. Adviseurs leggen ze vast op de gesprekskaart (‘Offerte van de klant’); hier verschijnt dan per aanbieder en dekking de mediane jaarpremie.</p> : (
-        <ul className="mt-3 space-y-2">
-          {data.map((o, i) => (
-            <li key={i} className="grid grid-cols-[160px_1fr_110px] items-center gap-3 text-[13px]">
-              <span className="truncate font-semibold">{o.provider} <span className="font-normal text-ink-muted">· {o.coverage}</span></span>
-              <div className="relative h-3 rounded-full bg-surface">
-                <div className="absolute h-3 rounded-full bg-[#f2994a]/30" style={{ left: `${(o.min / max) * 100}%`, width: `${Math.max(2, ((o.max - o.min) / max) * 100)}%` }} />
-                <div className="absolute top-[-2px] h-4 w-1.5 rounded bg-[#f2994a]" style={{ left: `${(o.median / max) * 100}%` }} />
-              </div>
-              <span className="text-right tabular font-semibold">€ {o.median.toLocaleString("nl-NL")} <span className="font-normal text-ink-muted">({o.count}×)</span></span>
-            </li>
-          ))}
-        </ul>
-      )}
     </Card>
   );
 }
@@ -657,7 +593,6 @@ function TeamleadHome() {
       <ArgumentsCard vehicle={veh} level={level} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <WhatWorksCard />
-        <OffersCard vehicle={veh} />
         <QuizBoard />
         <HuntBoard />
       </div>

@@ -1,8 +1,8 @@
 import * as React from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MessageCircle, Search, ShieldCheck, Lightbulb, Scale, Flag, Copy, Sparkles, Check, AlertTriangle, Printer, ArrowRight, HelpCircle, Calculator, BookOpen, Smartphone, PhoneCall, ChevronDown, Quote, FileText, CalendarPlus } from "lucide-react";
+import { MessageCircle, Search, ShieldCheck, Lightbulb, Scale, Flag, Copy, Sparkles, Check, AlertTriangle, Printer, ArrowRight, HelpCircle, Calculator, BookOpen, Smartphone, ChevronDown, Quote, FileText, Compass, Star, Target, ListChecks, Heart, RotateCcw, Hand } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ProviderLogo, SourceRef } from "@/components/common";
@@ -10,7 +10,7 @@ import { useMyName } from "@/lib/role";
 import { TalkCard } from "./Home";
 import { VehicleIcon, VEHICLE_LABEL } from "@/components/VehicleIcon";
 import { useAiAction } from "@/components/AiAction";
-import { Button, Card, EmptyState, Loading, PageHeader, Segmented } from "@/components/ui/primitives";
+import { Button, Card, Loading, PageHeader, Segmented } from "@/components/ui/primitives";
 
 type Answers = Record<string, string>;
 const PHASES = [
@@ -21,18 +21,26 @@ const PHASES = [
   { key: "afsluiten", label: "Afsluiten", icon: Flag },
 ];
 const VERDICT: Record<string, { label: string; color: string }> = {
-  vetera: { label: "Vetera ruimer", color: "#00775f" }, concurrent: { label: "concurrent ruimer", color: "#c0332b" },
+  vetera: { label: "Vetera ruimer", color: "#00775f" }, concurrent: { label: "elders ruimer", color: "#c0332b" },
   gelijk: { label: "gelijk", color: "#6f6c88" }, anders: { label: "anders geregeld", color: "#2a78d6" }, onbekend: { label: "onbekend", color: "#9a6300" },
 };
 const tint = (c: string, p = 12) => ({ background: `color-mix(in srgb, ${c} ${p}%, var(--mix-base))`, color: `color-mix(in srgb, ${c}, var(--mix-ink) var(--lift))` });
+const PARK = "Daar kom ik zeker op. Eerst wil ik weten wat bij u past; anders noem ik een bedrag dat straks niet klopt.";
 
-/** Gesprekscoach: het hele salesgesprek in vijf stappen, met eerlijke, onderbouwde antwoorden.
+/** Gesprekscoach: begint bij de situatie van de klant (waarom belt hij?), leidt het gesprek in vijf stappen en houdt
+ *  de rode draad bij: wat de klant belangrijk vindt, wat nog open is en welke bezwaren je vóór bent.
+ *  Zonder concurrent vergelijkt de coach met wat de meeste verzekeraars doen.
  *  `embedded`: als startscherm van de adviseur · `phone`: telefoonstand (smal venster, zonder menu). */
 export default function SalesCoach({ embedded, phone }: { embedded?: boolean; phone?: boolean }) {
   const [params, setParams] = useSearchParams();
+  const sit = params.get("s") || "";
   const pid = Number(params.get("c")) || null;
   const vehicle = params.get("v") || "auto";
   const phase = params.get("fase") || "opening";
+  const style = params.get("st") || "";
+  const profile = params.get("pf") || "";
+  const topStr = params.get("top") || "";
+  const top = topStr.split(",").filter(Boolean);
   const set = (patch: Record<string, string | null>) => {
     const p = new URLSearchParams(params);
     Object.entries(patch).forEach(([k, v]) => (v ? p.set(k, v) : p.delete(k)));
@@ -41,41 +49,63 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   const [answers, setAnswers] = React.useState<Answers>({});
   const [objKey, setObjKey] = React.useState<string | null>(null);
   const [used, setUsed] = React.useState<string[]>([]);
+  const [asked, setAsked] = React.useState<string[]>([]);
+  const [flags, setFlags] = React.useState<any[]>([]);
   React.useEffect(() => { setObjKey(null); setUsed([]); }, [pid]);
   const saysRef = React.useRef<HTMLInputElement>(null);
-  const pickRef = React.useRef<HTMLInputElement>(null);
-  const [q, setQ] = React.useState("");
 
-  const disc = useQuery({ queryKey: ["sales-discovery", pid, vehicle], queryFn: () => api.get("/sales/discovery", { provider_id: pid || undefined, vehicle }), placeholderData: (p) => p });
+  const meta = useQuery({ queryKey: ["sales-meta"], queryFn: () => api.get("/sales/meta"), staleTime: Infinity });
   const provs = useQuery({ queryKey: ["providers", "competitors", "oldtimer", vehicle], queryFn: () => api.get<any[]>("/insights/competitors", { segment: "oldtimer", vehicle }), placeholderData: (p) => p });
   const personas = useQuery({ queryKey: ["personas-list"], queryFn: () => api.get<any[]>("/insights/personas/list"), staleTime: Infinity });
-  const shown = (provs.data || []).filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
+  const disc = useQuery({ queryKey: ["sales-discovery", pid, vehicle, sit, topStr], queryFn: () => api.get("/sales/discovery", { provider_id: pid || undefined, vehicle, situation: sit || undefined, priorities: topStr || undefined }), placeholderData: (p) => p, enabled: !!sit });
+  const S = meta.data?.situations.find((x: any) => x.key === sit);
+  const prof = meta.data?.profiles.find((x: any) => x.key === profile);
 
-  // Wat de klant antwoordde, bepaalt klanttype, wat telt en wat wegvalt.
+  // Wat de klant antwoordde, bepaalt klanttype, wat telt, wat wegvalt, en wat de coach voorstelt.
   const derived = React.useMemo(() => {
-    const skip = new Set<string>(), rel = new Set<string>();
-    let persona = "";
+    const skip = new Set<string>(), rel = new Set<string>(), prevents = new Set<string>(), prios = new Set<string>();
+    let persona = "", sStyle = "", sSit = "", sProfile = "";
     for (const qq of disc.data?.questions || []) {
       const o = qq.options.find((x: any) => x.value === answers[qq.key]);
       if (!o) continue;
       qq.features.forEach((f: string) => (o.relevant ? rel : skip).add(f));
       if (o.persona) persona = o.persona;
+      if (o.style) sStyle = o.style;
+      if (o.situation) sSit = o.situation;
+      if (o.profile) sProfile = o.profile;
+      if (o.prevents) prevents.add(o.prevents);
+      if (o.priority) prios.add(o.priority);
     }
-    return { skip: [...skip].join(","), relevant: [...rel].join(","), persona: params.get("k") || persona,
-      answers: Object.entries(answers).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(",") };
-  }, [answers, disc.data, params]);
-  const ctx = { pid: pid!, vehicle, persona: derived.persona, skip: derived.skip, relevant: derived.relevant, answers: derived.answers };
+    flags.forEach((f) => f.prevent && prevents.add(f.prevent));
+    return { skip: [...skip].join(","), relevant: [...rel].join(","), persona: params.get("k") || persona || prof?.persona || "",
+      answers: Object.entries(answers).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(","),
+      suggest: { style: sStyle && sStyle !== style ? sStyle : "", situation: sSit && sSit !== sit ? sSit : "", profile: sProfile && sProfile !== profile ? sProfile : "",
+        priorities: [...prios].filter((p) => !top.includes(p)) }, prevents: [...prevents] };
+  }, [answers, disc.data, params, flags, prof]); // eslint-disable-line
+  const ctx = { pid: pid || 0, market: !pid, vehicle, persona: derived.persona, skip: derived.skip, relevant: derived.relevant, answers: derived.answers, situation: sit, style, top: topStr };
+  const plan = useQuery({ queryKey: ["sales-plan", sit, style, profile, pid, vehicle, derived.persona, topStr], queryFn: () => api.get("/sales/plan", { situation: sit, style: style || undefined, profile: profile || undefined, provider_id: pid || undefined, vehicle, persona: derived.persona || undefined, priorities: topStr || undefined }), enabled: !!sit, placeholderData: (p) => p });
   const prov = provs.data?.find((p) => p.id === pid);
+  const cname = prov?.name || "andere verzekeraars";
 
   const openObjection = (k: string) => { setObjKey(k); setUsed((u) => (u.includes(k) ? u : [...u, k])); set({ fase: "bezwaren" }); };
+  const start = (s: string, extra: Record<string, string | null> = {}) => { setAnswers({}); setAsked([]); setFlags([]); setUsed([]); setObjKey(null); set({ s, fase: "opening", ...extra }); };
+  const reset = () => { setAnswers({}); setAsked([]); setFlags([]); setUsed([]); setObjKey(null); setParams(new URLSearchParams(vehicle !== "auto" ? { v: vehicle } : {}), { replace: true }); };
+  const togglePrio = (k: string) => set({ top: (top.includes(k) ? top.filter((x) => x !== k) : [...top, k].slice(-3)).join(",") || null });
+  const onSignals = (sg: any) => {
+    if (!sg) return;
+    if (sg.flags?.length) setFlags((f) => [...f, ...sg.flags.filter((x: any) => !f.some((y) => y.key === x.key))]);
+    if (sg.style && sg.style !== style) { set({ st: sg.style }); toast(`Koopstijl herkend: ${sg.style_label}`, { description: "Zie Opening voor hoe je deze klant aanpakt." }); }
+    if (sg.situation && sg.situation !== sit) toast(`Klinkt als: ${sg.situation_label}`, { action: { label: "Situatie wijzigen", onClick: () => set({ s: sg.situation }) } });
+  };
 
-  // Sneltoetsen: 1–5 fasen · B bezwaren · / ‘De klant zegt’ · zonder concurrent: letters = zoeken, Enter = openen
+  // Sneltoetsen: zonder situatie 1–9 = situatie kiezen · daarna 1–5 fasen · B bezwaren · / ‘De klant zegt’
   React.useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (e.metaKey || e.ctrlKey || e.altKey || t?.closest("input, textarea, select, [role=dialog], [contenteditable=true]")) return;
-      if (!pid) {
-        if (/^[a-zA-Z]$/.test(e.key)) { e.preventDefault(); setQ(e.key); pickRef.current?.focus(); }
+      if (!sit) {
+        const s = meta.data?.situations[Number(e.key) - 1];
+        if (/^[1-9]$/.test(e.key) && s) { e.preventDefault(); start(s.key); }
         return;
       }
       if (/^[1-5]$/.test(e.key)) { e.preventDefault(); set({ fase: PHASES[Number(e.key) - 1].key }); }
@@ -87,122 +117,170 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   });
 
   const telUrl = () => { const p = new URLSearchParams(params); p.set("tel", "1"); return `/gesprek?${p.toString()}`; };
+  const spiekUrl = () => `/spiek/${pid || 0}?${new URLSearchParams(Object.entries({ v: vehicle, k: derived.persona, s: sit, st: style, pf: profile, top: topStr }).filter(([, v]) => v) as [string, string][]).toString()}`;
   const actions = (
     <>
       {!phone && <Button variant="secondary" icon={<Smartphone className="h-4 w-4" />} onClick={() => window.open(telUrl(), "vetera-tel", "width=480,height=900")}>Telefoonstand</Button>}
-      {pid && <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.open(`/spiek/${pid}?v=${vehicle}${derived.persona ? `&k=${derived.persona}` : ""}`, "_blank")}>Spiekbrief</Button>}
+      {sit && <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.open(spiekUrl(), "_blank")}>Gespreksplan</Button>}
+      {sit && <Button variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={reset}>Nieuw gesprek</Button>}
     </>
   );
+  const vehicleSeg = <Segmented value={vehicle} onChange={(v) => set({ v: v === "auto" ? null : v })} options={["auto", "motor", "bromfiets"].map((v) => ({ value: v, label: <><VehicleIcon kind={v} className="h-4 w-4" />{phone ? null : VEHICLE_LABEL[v]}</> }))} />;
 
-  return (
-    <div className={cn("mx-auto", phone ? "max-w-[520px] text-[15px]" : "max-w-[1100px]")}>
-      {phone ? (
-        <div className="mb-3 flex items-center justify-between">
-          <div className="text-[18px] font-extrabold">Gesprekscoach</div>
-          {pid && <button onClick={() => set({ c: null, fase: null })} className="text-[13px] font-semibold text-accent">Andere verzekeraar</button>}
-        </div>
-      ) : (
-        <PageHeader module={embedded ? "overzicht" : "gesprek"} eyebrow={embedded ? "Gesprek" : undefined} title={pid && prov ? `Gesprek: klant zit bij ${prov.name}` : "Welke verzekeraar heeft de klant nu?"}
-          subtitle="Vraag eerst, vertel daarna. Elk antwoord komt uit de vastgelegde voorwaarden; is iets onbekend, dan zoek je het uit." actions={actions} />
-      )}
-      <CallsBanner />
-
-      {!pid ? (
+  if (!sit) {
+    return (
+      <div className={cn("mx-auto", phone ? "max-w-[520px] text-[15px]" : "max-w-[1100px]")}>
+        {phone ? <div className="mb-3 text-[18px] font-extrabold">Waarvoor belt de klant?</div> : (
+          <PageHeader module={embedded ? "overzicht" : "gesprek"} eyebrow={embedded ? "Gesprek" : undefined} title="Waarvoor belt de klant?"
+            subtitle="Kies de situatie. De coach leidt het gesprek: eerst afspreken hoe het gaat, dan vragen, dan pas vertellen." actions={actions} />
+        )}
         <Card className="mb-4 p-4">
           <div className="mb-3 flex flex-wrap items-center gap-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-              <input ref={pickRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Typ een naam…" aria-label="Zoek verzekeraar"
-                onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { set({ c: String(shown[0].id), fase: "opening" }); setQ(""); (e.target as HTMLInputElement).blur(); } if (e.key === "Escape") { setQ(""); (e.target as HTMLInputElement).blur(); } }}
-                className="h-11 w-[220px] rounded-[12px] border-0 bg-surface pl-9 pr-3 text-[14px] ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]" />
-            </div>
-            <Segmented value={vehicle} onChange={(v) => set({ v: v === "auto" ? null : v })} options={["auto", "motor", "bromfiets"].map((v) => ({ value: v, label: <><VehicleIcon kind={v} className="h-4 w-4" />{phone ? null : VEHICLE_LABEL[v]}</> }))} />
-            {!phone && <span className="text-[12px] text-ink-faint">Begin te typen om te zoeken · <kbd className="rounded bg-surface px-1">Enter</kbd> opent</span>}
+            {vehicleSeg}
+            {!phone && <span className="text-[12px] text-ink-faint">Toets <kbd className="rounded bg-surface px-1">1</kbd>–<kbd className="rounded bg-surface px-1">9</kbd> kiest een situatie</span>}
           </div>
-          <div className={cn("grid gap-2", phone ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5")}>
-            {shown.map((p) => (
-              <button key={p.id} onClick={() => { set({ c: String(p.id), fase: "opening" }); setQ(""); }}
-                className="flex h-14 items-center gap-2.5 rounded-[14px] bg-white pl-2 pr-3 text-left text-[14px] font-semibold text-ink-soft shadow-soft ring-1 ring-line transition-all hover:-translate-y-[1px] hover:text-ink hover:shadow-lift">
-                <ProviderLogo name={p.name} logoUrl={p.logo} size={36} id={p.id} />
-                <span className="truncate">{p.name}</span>
-              </button>
-            ))}
-          </div>
-          {provs.data && !shown.length && <p className="mt-2 text-[13px] text-ink-muted">Geen verzekeraar gevonden{q ? ` voor ‘${q}’` : ""}.</p>}
-          <p className="mt-3 text-[12.5px] text-ink-muted">Weet je het nog niet? Begin met <button className="font-semibold text-accent hover:underline" onClick={() => set({ fase: "ontdekken" })}>de ontdekvragen</button>; die werken ook zonder concurrent.</p>
-        </Card>
-      ) : (
-        <Card className="mb-4 p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            {prov && <ProviderLogo name={prov.name} logoUrl={prov.logo} size={36} id={prov.id} />}
-            <select aria-label="Concurrent" value={pid || ""} onChange={(e) => set({ c: e.target.value || null })}
-              className="h-10 min-w-[180px] rounded-[12px] border-0 bg-surface px-3 text-[14px] font-semibold ring-1 ring-line">
-              <option value="">Andere verzekeraar…</option>
-              {(provs.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <Segmented value={vehicle} onChange={(v) => set({ v: v === "auto" ? null : v })} options={["auto", "motor", "bromfiets"].map((v) => ({ value: v, label: <><VehicleIcon kind={v} className="h-4 w-4" />{phone ? null : VEHICLE_LABEL[v]}</> }))} />
-            <div className="flex flex-wrap gap-1.5">
-              {(personas.data || []).map((p) => (
-                <button key={p.key} title={p.hint} onClick={() => set({ k: params.get("k") === p.key ? null : p.key })}
-                  className={cn("rounded-full px-3 py-1 text-[12.5px] font-semibold ring-1", derived.persona === p.key ? "bg-[#2a78d6] text-white ring-[#2a78d6]" : "bg-white text-ink-muted ring-line hover:text-ink")}>
-                  {p.label}{derived.persona === p.key && !params.get("k") ? " · uit antwoorden" : ""}
+          {!meta.data ? <Loading /> : (
+            <div className={cn("grid gap-2", phone ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3")}>
+              {meta.data.situations.map((s: any, i: number) => (
+                <button key={s.key} onClick={() => start(s.key)} title={s.goal}
+                  className="flex items-start gap-3 rounded-[14px] bg-white px-3 py-3 text-left shadow-soft ring-1 ring-line transition-all hover:-translate-y-[1px] hover:shadow-lift">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface text-[12px] font-bold text-ink-muted">{i + 1}</span>
+                  <span className="min-w-0">
+                    <span className="block text-[14.5px] font-bold">{s.label}</span>
+                    <span className="block text-[12px] leading-snug text-ink-muted">{s.hint}</span>
+                  </span>
                 </button>
               ))}
             </div>
-          </div>
-          <SaysBar pid={pid} inputRef={saysRef} onMatch={(r) => { if (r.provider_id && r.provider_id !== pid) set({ c: String(r.provider_id), fase: "bezwaren" }); if (r.keys[0]) openObjection(r.keys[0]); }} />
+          )}
+          <StartSays onPick={(sg) => start(sg.situation, { st: sg.style || null })} />
         </Card>
-      )}
+        <p className="flex items-center gap-1.5 text-[12px] text-ink-muted"><ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Klant- en offertegegevens leg je nergens in deze tool vast. Wat de klant zegt, gebruik je alleen tijdens het gesprek.</p>
+      </div>
+    );
+  }
 
-      {(pid || phase === "ontdekken") && (
-        <nav className="mb-5 grid grid-cols-5 gap-1 rounded-[16px] bg-surface p-1" aria-label="Fasen van het gesprek">
-          {PHASES.map((p, i) => (
-            <button key={p.key} onClick={() => set({ fase: p.key })} aria-current={phase === p.key ? "step" : undefined} title={`${p.label} (toets ${i + 1})`}
-              className={cn("flex items-center justify-center gap-2 rounded-[12px] px-2 py-2.5 text-[13px] font-bold transition-colors", phase === p.key ? "bg-white text-ink shadow-soft" : "text-ink-muted hover:text-ink")}>
-              <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px]", phase === p.key ? "bg-[#00866f] text-white" : "bg-white text-ink-faint")}>{i + 1}</span>
-              <span className={phone ? "hidden" : "hidden sm:inline"}>{p.label}</span>
-            </button>
-          ))}
-        </nav>
-      )}
+  const coachNotice = S?.sales === false
+    ? <Banner color="#2a78d6" icon={<Hand className="h-4 w-4" />}>Geen verkoopgesprek: luister, vat samen, los op of zet door. Niet gaan verkopen.</Banner>
+    : S?.sensitive ? <Banner color="#a14fd6" icon={<Heart className="h-4 w-4" />}>Gevoelig gesprek: geen verkoopdruk, geen ‘vandaag’, geen korting. De klant bepaalt het tempo.</Banner> : null;
 
-      {!pid ? (
-        phase === "ontdekken" && disc.data ? <Discover data={disc.data} answers={answers} setAnswers={setAnswers} phone={phone} /> : null
+  return (
+    <div className={cn("mx-auto", phone ? "max-w-[520px] text-[15px]" : "max-w-[1240px]")}>
+      {phone ? (
+        <div className="mb-3 flex items-center justify-between">
+          <div className="text-[18px] font-extrabold">{S?.short || "Gesprek"}</div>
+          <button onClick={reset} className="text-[13px] font-semibold text-accent">Nieuw gesprek</button>
+        </div>
       ) : (
-        <>
-          {phase === "opening" && <Opening ctx={ctx} name={prov?.name} next={() => set({ fase: "ontdekken" })} />}
-          {phase === "ontdekken" && disc.data && <Discover data={disc.data} answers={answers} setAnswers={setAnswers} onObjection={openObjection} phone={phone} next={() => set({ fase: "vergelijken" })} />}
-          {phase === "vergelijken" && <Compare ctx={ctx} onObjection={openObjection} phone={phone} />}
-          {phase === "bezwaren" && <Objections ctx={ctx} selected={objKey} onSelect={openObjection} />}
-          {phase === "afsluiten" && <Close ctx={ctx} used={used} />}
-        </>
+        <PageHeader module={embedded ? "overzicht" : "gesprek"} eyebrow={embedded ? "Gesprek" : undefined}
+          title={`${S?.short || "Gesprek"}${prov ? ` · klant zit bij ${prov.name}` : S && S.competitor !== "geen" ? " · huidige verzekeraar onbekend" : ""}`}
+          subtitle={S?.goal} actions={actions} />
       )}
-      {pid && !phone && <p className="mt-4 text-[12px] text-ink-faint">Sneltoetsen: <kbd className="rounded bg-surface px-1">1</kbd>–<kbd className="rounded bg-surface px-1">5</kbd> stappen · <kbd className="rounded bg-surface px-1">B</kbd> bezwaren · <kbd className="rounded bg-surface px-1">/</kbd> ‘De klant zegt’</p>}
-      <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-muted"><ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Vangrails: alleen beweringen met bron · onbekend = uitzoeken, nooit ‘niet verzekerd’ · eerlijk zijn waar een concurrent ruimer is · de polisvoorwaarden zijn leidend.</p>
+
+      <Card className="mb-4 p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <select aria-label="Situatie" value={sit} onChange={(e) => set({ s: e.target.value })} className="h-10 rounded-[12px] border-0 bg-surface px-3 text-[14px] font-semibold ring-1 ring-line">
+            {(meta.data?.situations || []).map((s: any) => <option key={s.key} value={s.key}>{s.label}</option>)}
+          </select>
+          {prov && <ProviderLogo name={prov.name} logoUrl={prov.logo} size={32} id={prov.id} />}
+          <select aria-label="Huidige verzekeraar" value={pid || ""} onChange={(e) => set({ c: e.target.value || null })}
+            className="h-10 min-w-[200px] rounded-[12px] border-0 bg-surface px-3 text-[14px] font-semibold ring-1 ring-line">
+            <option value="">{S?.competitor === "geen" ? "Geen verzekeraar: vergelijk met de markt" : "Huidige verzekeraar: onbekend / geen"}</option>
+            {(provs.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          {vehicleSeg}
+        </div>
+        <ChipRow label="Koopstijl" items={meta.data?.styles || []} value={style} onPick={(k) => set({ st: style === k ? null : k })} color="#7b5cf0" suggest={derived.suggest.style} />
+        <ChipRow label="Klant" items={meta.data?.profiles || []} value={profile} color="#2a78d6" suggest={derived.suggest.profile}
+          onPick={(k) => { const p = meta.data.profiles.find((x: any) => x.key === k); set({ pf: profile === k ? null : k, ...(p?.vehicle && profile !== k ? { v: p.vehicle } : {}) }); }} />
+        <ChipRow label="Klanttype" items={(personas.data || []).map((p: any) => ({ ...p, signal: p.hint }))} value={derived.persona} color="#00866f"
+          onPick={(k) => set({ k: params.get("k") === k ? null : k })} note={derived.persona && !params.get("k") ? "uit antwoorden" : undefined} />
+        <SaysBar pid={pid} inputRef={saysRef} onMatch={(r) => { onSignals(r.signals); if (r.provider_id && r.provider_id !== pid) set({ c: String(r.provider_id) }); if (r.keys[0]) openObjection(r.keys[0]); }} />
+      </Card>
+      {coachNotice}
+
+      <nav className="mb-5 grid grid-cols-5 gap-1 rounded-[16px] bg-surface p-1" aria-label="Fasen van het gesprek">
+        {PHASES.map((p, i) => (
+          <button key={p.key} onClick={() => set({ fase: p.key })} aria-current={phase === p.key ? "step" : undefined} title={`${p.label} (toets ${i + 1})`}
+            className={cn("flex items-center justify-center gap-2 rounded-[12px] px-2 py-2.5 text-[13px] font-bold transition-colors", phase === p.key ? "bg-white text-ink shadow-soft" : "text-ink-muted hover:text-ink")}>
+            <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px]", phase === p.key ? "bg-[#00866f] text-white" : "bg-white text-ink-faint")}>{i + 1}</span>
+            <span className={phone ? "hidden" : "hidden sm:inline"}>{p.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className={cn("grid grid-cols-1 gap-4", !phone && "xl:grid-cols-[1fr_300px]")}>
+        <div className="min-w-0 order-2 xl:order-1">
+          {phase === "opening" && <Opening ctx={ctx} plan={plan.data} cname={cname} next={() => set({ fase: "ontdekken" })} />}
+          {phase === "ontdekken" && disc.data && meta.data && <Discover data={disc.data} meta={meta.data} answers={answers} setAnswers={setAnswers} onObjection={openObjection} phone={phone}
+            top={top} togglePrio={togglePrio} suggestPrio={derived.suggest.priorities} prevents={derived.prevents} asked={asked} setAsked={setAsked} trialClose={plan.data?.trial_close} next={() => set({ fase: "vergelijken" })} />}
+          {phase === "vergelijken" && <Compare ctx={ctx} cname={cname} onObjection={openObjection} phone={phone} />}
+          {phase === "bezwaren" && <Objections ctx={ctx} selected={objKey} onSelect={openObjection} />}
+          {phase === "afsluiten" && <Close ctx={ctx} used={used} sensitive={!!S?.sensitive} />}
+        </div>
+        <div className="order-1 xl:order-2">
+          <RodeDraad meta={meta.data} plan={plan.data} disc={disc.data} answers={answers} top={top} prevents={derived.prevents} asked={asked} setAsked={setAsked}
+            flags={flags} phase={phase} compact={phone} goto={(f) => set({ fase: f })} />
+        </div>
+      </div>
+      {!phone && <p className="mt-4 text-[12px] text-ink-faint">Sneltoetsen: <kbd className="rounded bg-surface px-1">1</kbd>–<kbd className="rounded bg-surface px-1">5</kbd> stappen · <kbd className="rounded bg-surface px-1">B</kbd> bezwaren · <kbd className="rounded bg-surface px-1">/</kbd> ‘De klant zegt’</p>}
+      <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-muted"><ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Vangrails: alleen beweringen met bron · onbekend = uitzoeken, nooit ‘niet verzekerd’ · eerlijk zijn waar een ander ruimer is · acceptatie nooit beloven · geen klant- of offertegegevens vastleggen · de polisvoorwaarden zijn leidend.</p>
     </div>
   );
 }
 
-function CallsBanner() {
-  const [name] = useMyName();
-  const { data } = useQuery({ queryKey: ["followups", name], queryFn: () => api.get("/sales/followups", { adviser: name || undefined }), staleTime: 60_000 });
-  if (!data?.today) return null;
+function Banner({ color, icon, children }: { color: string; icon: React.ReactNode; children: React.ReactNode }) {
+  return <div className="mb-4 flex items-center gap-2 rounded-[14px] px-4 py-3 text-[14px] font-bold" style={tint(color, 12)}>{icon}{children}</div>;
+}
+
+function ChipRow({ label, items, value, onPick, color, suggest, note }: { label: string; items: any[]; value: string; onPick: (k: string) => void; color: string; suggest?: string; note?: string }) {
+  if (!items.length) return null;
   return (
-    <Link to="/opvolgen" className="mb-4 flex items-center gap-2 rounded-[14px] px-4 py-3 text-[14px] font-bold" style={tint("#f2994a", 14)}>
-      <PhoneCall className="h-4 w-4" /> Vandaag terugbellen: {data.today}{name ? "" : " (iedereen)"} <ArrowRight className="ml-auto h-4 w-4" />
-    </Link>
+    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+      <span className="w-[74px] shrink-0 text-[12px] font-bold uppercase tracking-wide text-ink-faint">{label}</span>
+      {items.map((p) => (
+        <button key={p.key} title={p.signal || p.hint} onClick={() => onPick(p.key)}
+          className={cn("rounded-full px-3 py-1 text-[12.5px] font-semibold ring-1", value === p.key ? "text-white" : suggest === p.key ? "bg-white text-ink ring-2" : "bg-white text-ink-muted ring-line hover:text-ink")}
+          style={value === p.key ? { background: color, boxShadow: `0 0 0 1px ${color}` } : suggest === p.key ? { boxShadow: `0 0 0 2px ${color}` } : undefined}>
+          {p.label}{value === p.key && note ? ` · ${note}` : ""}{suggest === p.key ? " · past bij antwoord?" : ""}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StartSays({ onPick }: { onPick: (sg: any) => void }) {
+  const [q, setQ] = React.useState("");
+  const go = async () => {
+    if (q.trim().length < 3) return;
+    try {
+      const r = await api.get("/sales/signals", { q });
+      if (!r.situation) { toast("Geen situatie herkend. Kies er hierboven een."); return; }
+      toast(`Situatie: ${r.situation_label}${r.style_label ? ` · koopstijl: ${r.style_label}` : ""}`);
+      onPick(r);
+    } catch (e: any) { toast.error(e.message); }
+  };
+  return (
+    <div className="mt-3 flex gap-2">
+      <div className="relative flex-1">
+        <MessageCircle className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7b5cf0]" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} aria-label="De klant begint met"
+          placeholder="Of typ hoe de klant begint… bijv. ‘ik heb net een Kever gekocht’"
+          className="h-11 w-full rounded-[12px] border-0 bg-[color-mix(in_srgb,#7b5cf0_7%,var(--mix-base))] pl-9 pr-3 text-[14px] ring-1 ring-[#d9d0fb] focus:outline-none focus:ring-2 focus:ring-[#7b5cf0]" />
+      </div>
+      <Button variant="primary" onClick={go}>Herken</Button>
+    </div>
   );
 }
 
 function SaysBar({ pid, onMatch, inputRef }: { pid: number | null; onMatch: (r: any) => void; inputRef?: React.RefObject<HTMLInputElement> }) {
-
   const [q, setQ] = React.useState("");
   const go = async () => {
     if (q.trim().length < 3) return;
     try {
       const r = await api.get("/sales/match", { q, provider_id: pid || undefined });
-      if (!r.keys.length && !r.provider_id) { toast("Geen bezwaar herkend. Kies er een bij Bezwaren."); return; }
-      if (!r.provider_id) { toast("Kies eerst de verzekeraar van de klant."); return; }
+      const sg = r.signals || {};
+      if (!r.keys.length && !sg.situation && !sg.style && !sg.flags?.length && r.provider_id === pid) { toast("Niets herkend. Kies een bezwaar bij Bezwaren."); return; }
       onMatch(r); setQ("");
     } catch (e: any) { toast.error(e.message); }
   };
@@ -211,7 +289,7 @@ function SaysBar({ pid, onMatch, inputRef }: { pid: number | null; onMatch: (r: 
       <div className="relative flex-1">
         <MessageCircle className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7b5cf0]" />
         <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") go(); if (e.key === "Escape") (e.target as HTMLInputElement).blur(); }} aria-label="De klant zegt"
-          placeholder="De klant zegt… bijv. ‘bij ASR is het goedkoper’ of ‘daar is diefstal beter geregeld’"
+          placeholder="De klant zegt… bijv. ‘te duur’, ‘moet het met mijn vrouw overleggen’, ‘bij ASR is diefstal beter’"
           className="h-11 w-full rounded-[12px] border-0 bg-[color-mix(in_srgb,#7b5cf0_7%,var(--mix-base))] pl-9 pr-3 text-[14px] ring-1 ring-[#d9d0fb] focus:outline-none focus:ring-2 focus:ring-[#7b5cf0]" />
       </div>
       <Button variant="primary" onClick={go}>Antwoord</Button>
@@ -219,29 +297,141 @@ function SaysBar({ pid, onMatch, inputRef }: { pid: number | null; onMatch: (r: 
   );
 }
 
-function Opening({ ctx, name, next }: { ctx: any; name?: string; next: () => void }) {
-  const { data } = useQuery({ queryKey: ["sales-cheat", ctx.pid, ctx.vehicle, ctx.persona], queryFn: () => api.get(`/sales/cheat/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }) });
-  if (!data) return <Loading />;
+// ---------------------------------------------------------------- rode draad (zijpaneel)
+function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, flags, phase, compact, goto }: { meta: any; plan: any; disc: any; answers: Answers; top: string[]; prevents: string[]; asked: string[]; setAsked: (a: string[]) => void; flags: any[]; phase: string; compact?: boolean; goto: (f: string) => void }) {
+  const [open, setOpen] = React.useState(!compact);
+  if (!meta || !plan) return null;
+  const layers = Object.entries(meta.layers as Record<string, string>).map(([k, label]) => {
+    const qs = (disc?.questions || []).filter((q: any) => q.layer === k);
+    return { k, label, total: qs.length, done: qs.filter((q: any) => answers[q.key]).length, next: qs.find((q: any) => !answers[q.key]) };
+  }).filter((l) => l.total);
+  const known = layers.filter((l) => l.done).length;
+  const prev = mergePrevent(plan.prevent, prevents, meta.prevent);
+  const prios = top.map((k) => meta.priorities.find((p: any) => p.key === k)).filter(Boolean);
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
-      <Card className="p-5">
-        <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Zo kun je openen</div>
-        <p className="text-[16px] leading-relaxed">“Fijn dat u belt. U bent nu verzekerd bij {name}, begrijp ik. Mag ik eerst een paar vragen stellen over hoe u het voertuig gebruikt? Dan kan ik eerlijk laten zien waar het verschil zit, en waar niet.”</p>
-        <div className="mt-4 rounded-[12px] bg-surface p-3 text-[13px] text-ink-soft"><b>Waarom zo?</b> Wie eerst vraagt, weet welke verschillen voor deze klant tellen. Dan vertel je alleen wat raakt, en voorkom je een opsomming.</div>
-        <Button className="mt-4" variant="primary" onClick={next}>Naar de vragen <ArrowRight className="h-4 w-4" /></Button>
-      </Card>
-      <Card className="p-5">
-        <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">In je achterhoofd</div>
-        <div className="space-y-2 text-[13.5px]">
-          {data.strengths.map((s: any) => <div key={s.feature} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00866f]" /><span><b>{s.feature}:</b> Vetera {s.vetera}; {name} {s.other}</span></div>)}
-          {!data.strengths.length && <p className="text-ink-muted">Nog geen aantoonbaar voordeel van Vetera vastgelegd tegenover {name}.</p>}
-          {data.honest && <div className="flex gap-2 rounded-[10px] p-2" style={tint("#c0332b", 8)}><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span><b>Eerlijk punt:</b> {data.honest.feature}: bij {name} {data.honest.other}, bij Vetera {data.honest.vetera}.</span></div>}
+    <Card className={cn("p-4", !compact && "xl:sticky xl:top-4")}>
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-left" aria-expanded={open}>
+        <span className="flex items-center gap-2 text-[14px] font-extrabold"><Compass className="h-4 w-4 text-[#f2994a]" /> Rode draad</span>
+        <span className="text-[12px] font-semibold text-ink-muted">{known}/{layers.length} lagen · top {prios.length}/3<ChevronDown className={cn("ml-1 inline h-3.5 w-3.5 transition-transform", open && "rotate-180")} /></span>
+      </button>
+      {open && (
+        <div className="mt-3 space-y-4 text-[13px]">
+          <div>
+            <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ink-faint"><Star className="h-3.5 w-3.5" /> Top 3 van de klant</div>
+            {prios.length ? <ol className="space-y-1">{prios.map((p: any, i: number) => <li key={p.key} className="flex gap-2 font-semibold"><span className="text-[#f2994a]">{i + 1}.</span>{p.label}</li>)}</ol>
+              : <button onClick={() => goto("ontdekken")} className="text-left text-ink-muted hover:text-ink">Nog niet gevraagd: <i>“Wat vindt u het belangrijkst aan uw verzekering?”</i></button>}
+          </div>
+          <div>
+            <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ink-faint"><ListChecks className="h-3.5 w-3.5" /> Situatieprofiel</div>
+            <ul className="space-y-1.5">
+              {layers.map((l) => (
+                <li key={l.k}>
+                  <div className="flex items-center justify-between gap-2"><span className={cn("font-semibold", !l.done && "text-ink-muted")}>{l.label}</span><span className="tabular text-[11.5px] text-ink-faint">{l.done}/{l.total}</span></div>
+                  <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-surface"><div className="h-full rounded-full bg-[#00866f]" style={{ width: `${(100 * l.done) / l.total}%` }} /></div>
+                  {!l.done && l.next && <div className="mt-0.5 text-[11.5px] text-ink-muted">Nog vragen: “{l.next.q}”</div>}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {prev.length > 0 && (
+            <div>
+              <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ink-faint"><ShieldCheck className="h-3.5 w-3.5" /> Bezwaren vóór zijn</div>
+              <ul className="space-y-1.5">
+                {prev.map((p) => (
+                  <li key={p.key} className="flex gap-2">
+                    <input type="checkbox" aria-label={`Gevraagd: ${p.label}`} className="mt-0.5" checked={asked.includes(p.key)} onChange={(e) => setAsked(e.target.checked ? [...asked, p.key] : asked.filter((x) => x !== p.key))} />
+                    <span className={cn(asked.includes(p.key) && "text-ink-faint line-through")}><b>{p.label}</b>{p.heard ? <span className="text-ink-faint"> · {p.heard}× gehoord</span> : null}<br /><span className="text-ink-muted">“{p.q}”</span></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {flags.length > 0 && <div className="space-y-1">{flags.map((f) => <div key={f.key} className="flex gap-1.5 rounded-[10px] p-2 text-[12.5px]" style={tint("#7b5cf0", 9)}><Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />{f.text}</div>)}</div>}
+          {plan.early_honest?.length > 0 && phase !== "afsluiten" && (
+            <div className="rounded-[10px] p-2.5 text-[12.5px]" style={tint("#c0332b", 8)}><b>Noem zelf, vroeg:</b> {plan.early_honest.map((x: any) => x.feature.toLowerCase()).join(", ")}. Zo komt het later niet als verrassing.</div>
+          )}
+          {plan.trial_close && (phase === "ontdekken" || phase === "vergelijken") && <div className="rounded-[10px] bg-surface p-2.5 text-[12.5px]"><b>Proefafsluiting:</b> “{plan.trial_close}”</div>}
         </div>
-      </Card>
+      )}
+    </Card>
+  );
+}
+
+function mergePrevent(base: any[] = [], extra: string[], all: Record<string, any>) {
+  const out = [...base];
+  for (const k of extra) if (!out.some((x) => x.key === k) && all?.[k]) out.unshift({ key: k, ...all[k], heard: 0 });
+  return out.slice(0, 5);
+}
+
+function PreventHints({ items, phase, asked, setAsked }: { items: any[]; phase: string; asked: string[]; setAsked: (a: string[]) => void }) {
+  const xs = items.filter((p) => p.phase === phase && !asked.includes(p.key));
+  if (!xs.length) return null;
+  return (
+    <div className="space-y-1.5">
+      {xs.map((p) => (
+        <div key={p.key} className="flex flex-wrap items-start gap-2 rounded-[12px] px-3 py-2.5 text-[13.5px]" style={tint("#f2994a", 11)}>
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1"><b>Voorkom later ‘{p.label}’:</b> vraag nu “{p.q}” <span className="block text-[12px] opacity-80">{p.why}</span></span>
+          <button onClick={() => setAsked([...asked, p.key])} className="rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-ink">Gevraagd</button>
+        </div>
+      ))}
     </div>
   );
 }
 
+// ---------------------------------------------------------------- 1. opening
+function Opening({ ctx, plan, cname, next }: { ctx: any; plan: any; cname: string; next: () => void }) {
+  const { data } = useQuery({ queryKey: ["sales-cheat", ctx.pid, ctx.vehicle, ctx.persona, ctx.situation], queryFn: () => api.get(`/sales/cheat/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, situation: ctx.situation || undefined }), retry: false });
+  const [asked, setAsked] = React.useState<string[]>([]);
+  if (!plan) return <Loading />;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
+        <Card className="p-5">
+          <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Zo open je: spreek eerst af hoe het gesprek gaat</div>
+          <p className="text-[16px] leading-relaxed">“{plan.opening}”</p>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+            <span className="font-bold text-ink-muted">Agenda:</span>
+            {plan.agenda.map((a: string, i: number) => <span key={a} className="flex items-center gap-1">{i > 0 && <ArrowRight className="h-3 w-3 text-ink-faint" />}<span className="rounded-full bg-surface px-2 py-0.5 font-semibold">{a}</span></span>)}
+          </div>
+          {plan.situation.sales && <div className="mt-3 rounded-[12px] p-3 text-[13px]" style={tint("#f2994a", 10)}><b>Vraagt de klant meteen naar de prijs?</b> “{PARK}”</div>}
+          <div className="mt-3 rounded-[12px] bg-surface p-3 text-[13px] text-ink-soft"><b>Waarom zo?</b> Met een korte afspraak vooraf (wat we bespreken, en dat je eerlijk zegt als iets niet past) leid jij het gesprek. Wie eerst vraagt, weet welke punten voor deze klant tellen.</div>
+          <Button className="mt-4" variant="primary" onClick={next}>Naar de vragen <ArrowRight className="h-4 w-4" /></Button>
+        </Card>
+        <div className="space-y-4">
+          {plan.style ? (
+            <Card className="p-5">
+              <div className="mb-1 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Koopstijl: {plan.style.label}</div>
+              <ul className="space-y-1 text-[13.5px]">{plan.style.how.map((h: string) => <li key={h} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00866f]" />{h}</li>)}</ul>
+              <p className="mt-2 rounded-[10px] bg-surface p-2.5 text-[13px] italic">“{plan.style.do}”</p>
+              <p className="mt-2 text-[12.5px] text-[#c0332b]"><b>Niet:</b> {plan.style.dont}</p>
+            </Card>
+          ) : <Card className="p-4 text-[13px] text-ink-muted"><b className="text-ink">Koopstijl nog niet bekend.</b> Kies hem bovenaan zodra je hem herkent, of typ wat de klant zegt: de coach herkent signalen als ‘wat kost het?’ of ‘waar staat dat precies?’.</Card>}
+          {plan.profile && <Card className="p-4"><div className="mb-1 text-[12px] font-bold uppercase tracking-wide text-ink-faint">{plan.profile.label}</div><ul className="space-y-1 text-[13px]">{plan.profile.tips.map((t: string) => <li key={t} className="flex gap-2"><Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#e0a800]" />{t}</li>)}</ul></Card>}
+        </div>
+      </div>
+      <PreventHints items={plan.prevent} phase="opening" asked={asked} setAsked={setAsked} />
+      {data && <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="p-5">
+          <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">In je achterhoofd {ctx.market ? "(tegenover de meeste verzekeraars)" : `(tegenover ${cname})`}</div>
+          <div className="space-y-2 text-[13.5px]">
+            {data.strengths.map((s: any) => <div key={s.feature} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00866f]" /><span><b>{s.feature}:</b> Vetera {s.vetera}; {ctx.market ? "" : `${cname} `}{s.other}</span></div>)}
+            {!data.strengths.length && <p className="text-ink-muted">Nog geen aantoonbaar voordeel van Vetera vastgelegd.</p>}
+          </div>
+        </Card>
+        <Card className="p-5">
+          <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Verwachtingen managen</div>
+          {plan.early_honest.length ? plan.early_honest.map((x: any) => <p key={x.feature} className="mb-2 rounded-[10px] p-2.5 text-[13px]" style={tint("#c0332b", 8)}>“{x.say}”</p>)
+            : data.honest ? <p className="rounded-[10px] p-2.5 text-[13px]" style={tint("#c0332b", 8)}><b>Eerlijk punt:</b> {data.honest.feature}: {ctx.market ? "" : `bij ${cname} `}{data.honest.other}, bij Vetera {data.honest.vetera}. Noem het als het voor de klant telt.</p>
+              : <p className="text-[13px] text-ink-muted">Geen punt bekend waar een ander aantoonbaar ruimer is.</p>}
+          <ul className="mt-2 space-y-1 text-[12.5px] text-ink-muted">{plan.donts.map((d: string) => <li key={d} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9a6300]" />{d}</li>)}</ul>
+        </Card>
+      </div>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 2. ontdekken
 function Technique({ t }: { t: any }) {
   const [open, setOpen] = React.useState(false);
   return (
@@ -277,7 +467,7 @@ function Facts({ q, onObjection }: { q: any; onObjection?: (k: string) => void }
     <div className="mt-1.5 flex flex-wrap gap-1.5">
       {q.facts.map((f: any) => (
         <button key={f.key} onClick={() => onObjection?.(`kenmerk:${f.key}`)} className="rounded-full px-2 py-0.5 text-[11.5px] font-semibold hover:underline" style={tint(VERDICT[f.verdict].color, 10)}
-          title={`Vetera: ${f.vetera} · concurrent: ${f.other}`}>{f.feature}: {VERDICT[f.verdict].label}</button>
+          title={`Vetera: ${f.vetera} · elders: ${f.other}`}>{f.feature}: {VERDICT[f.verdict].label}</button>
       ))}
     </div>
   );
@@ -303,14 +493,21 @@ function SpinLine({ k, label, text, strong }: { k: string; label: string; text: 
   );
 }
 
+function OptionNote({ q, a }: { q: any; a?: string }) {
+  const o = q.options.find((x: any) => x.value === a);
+  return o?.note ? <div className="mt-2 flex gap-1.5 text-[12.5px] font-semibold text-[#9a6300]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{o.note}</div> : null;
+}
+
 function CoreQuestion({ q, a, onPick, onObjection, showTip }: { q: any; a?: string; onPick: (v: string) => void; onObjection?: (k: string) => void; showTip: boolean }) {
   const opt = q.options.find((o: any) => o.value === a);
   const tag = q.tag === "kans" ? { t: "kans", c: "#00775f" } : q.tag === "risico" ? { t: "let op", c: "#c0332b" } : null;
   return (
     <Card className={cn("p-4", opt && opt.relevant === false && "opacity-60")}>
       <div className="mb-2 flex items-center gap-2">
+        {q.focus && <span className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold uppercase" style={tint("#f2994a")}>situatie</span>}
+        {q.priority && <span className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold uppercase" style={tint("#e0a800")}>top 3</span>}
         {tag && <span className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold uppercase" style={tint(tag.c)}>{tag.t}</span>}
-        {showTip && <span className="text-[12.5px] text-ink-muted">{q.tip}</span>}
+        {showTip && tag && <span className="text-[12.5px] text-ink-muted">{q.tip}</span>}
       </div>
       <div className="space-y-2">
         <SpinLine k="situatie" label="Open vraag" text={q.open} strong />
@@ -319,6 +516,7 @@ function CoreQuestion({ q, a, onPick, onObjection, showTip }: { q: any; a?: stri
       <div className="mt-3 rounded-[12px] bg-surface p-3">
         <div className="mb-1.5 text-[12.5px] font-semibold text-ink-muted">Wat hoor je? <span className="font-normal">(of vraag: “{q.q}”)</span></div>
         <Options q={q} a={a} onPick={onPick} />
+        <OptionNote q={q} a={a} />
       </div>
       {opt && opt.relevant && (
         <div className="mt-3 space-y-2 rounded-[12px] p-3 ring-1 ring-line">
@@ -339,11 +537,12 @@ function SmallQuestion({ q, a, onPick, onObjection }: { q: any; a?: string; onPi
   return (
     <div className={cn("px-4 py-3", opt && opt.relevant === false && "opacity-60")}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[260px] flex-1">
           <div className="text-[14px] font-semibold">“{q.open}”</div>
           <button onClick={() => setOpen(!open)} className="mt-0.5 text-[12px] font-semibold text-accent hover:underline">{open ? "Minder" : "Doorvraag, implicatie en nut"}</button>
           {open && <div className="mt-2 space-y-1.5"><SpinLine k="doorvragen" label="Doorvragen" text={q.probe} /><SpinLine k="implicatie" label="Implicatie" text={q.implication} /><SpinLine k="nut" label="Nut" text={q.payoff} /></div>}
           <Facts q={q} onObjection={onObjection} />
+          <OptionNote q={q} a={a} />
         </div>
         <Options q={q} a={a} onPick={onPick} />
       </div>
@@ -351,11 +550,52 @@ function SmallQuestion({ q, a, onPick, onObjection }: { q: any; a?: string; onPi
   );
 }
 
-function Summary({ data, answers, next }: { data: any; answers: Answers; next?: () => void }) {
-  const parts = data.questions.map((q: any) => q.options.find((o: any) => o.value === answers[q.key])?.summary).filter(Boolean) as string[];
-  if (!parts.length) return null;
+function Priorities({ meta, top, toggle, suggest }: { meta: any; top: string[]; toggle: (k: string) => void; suggest: string[] }) {
+  const [why, setWhy] = React.useState(0);
+  const sel = top.map((k) => meta.priorities.find((p: any) => p.key === k)).filter(Boolean);
+  return (
+    <Card className="p-4">
+      <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Target className="h-5 w-5 text-[#e0a800]" /> Wat vindt de klant het belangrijkst?</div>
+      <p className="mb-2 text-[13.5px]">“Als u drie dingen mag noemen die uw verzekering echt goed moet regelen: welke zijn dat?”</p>
+      <div className="flex flex-wrap gap-1.5">
+        {meta.priorities.map((p: any) => {
+          const i = top.indexOf(p.key);
+          return (
+            <button key={p.key} onClick={() => toggle(p.key)} aria-pressed={i >= 0}
+              className={cn("rounded-full px-3 py-1 text-[12.5px] font-semibold ring-1", i >= 0 ? "bg-[#e0a800] text-ink ring-[#e0a800]" : suggest.includes(p.key) ? "bg-white ring-2 ring-[#e0a800]" : "bg-white text-ink-muted ring-line hover:text-ink")}>
+              {i >= 0 ? `${i + 1}. ` : ""}{p.label}{suggest.includes(p.key) && i < 0 ? " · uit antwoord" : ""}
+            </button>
+          );
+        })}
+      </div>
+      {sel.length > 0 && (
+        <div className="mt-3 space-y-2 rounded-[12px] bg-surface p-3">
+          <div className="text-[12px] font-bold uppercase tracking-wide text-ink-faint">Vraag door (hooguit twee keer ‘waarom’)</div>
+          {sel.map((p: any) => (
+            <div key={p.key} className="text-[13.5px]">
+              <b>{p.label}:</b> <span className="text-ink-soft">“{meta.why}”</span>
+              {why > 0 && <span className="block pl-3 text-ink-soft">→ “{p.ladder}”</span>}
+              {p.note && <span className="block pl-3 text-[12px] text-[#9a6300]">{p.note}</span>}
+            </div>
+          ))}
+          {why === 0 && <button onClick={() => setWhy(1)} className="text-[12.5px] font-semibold text-accent hover:underline">Volgende doorvraag tonen</button>}
+          <p className="text-[12px] text-ink-muted">De top 3 bepaalt de volgorde van de argumenten, de vergelijking, de afsluiting en de klantvergelijking.</p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function summaryText(questions: any[], answers: Answers, prios: string[]) {
+  const parts = questions.map((q: any) => q.options.find((o: any) => o.value === answers[q.key])?.summary).filter(Boolean) as string[];
+  if (prios.length) parts.push("voor u telt vooral " + (prios.length === 1 ? prios[0] : `${prios.slice(0, -1).join(", ")} en ${prios[prios.length - 1]}`));
+  if (!parts.length) return "";
   const body = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} en ${parts[parts.length - 1]}`;
-  const text = `Als ik het goed begrijp: ${body}. Klopt dat?`;
+  return `Als ik het goed begrijp: ${body}. Klopt dat?`;
+}
+
+function Summary({ text, next }: { text: string; next?: () => void }) {
+  if (!text) return null;
   return (
     <Card className="sticky bottom-3 z-10 border-[#00866f]/30 p-4 shadow-lift">
       <div className="flex flex-wrap items-start gap-3">
@@ -370,61 +610,80 @@ function Summary({ data, answers, next }: { data: any; answers: Answers; next?: 
   );
 }
 
-function Discover({ data, answers, setAnswers, onObjection, next, phone }: { data: any; answers: Answers; setAnswers: (a: Answers) => void; onObjection?: (k: string) => void; next?: () => void; phone?: boolean }) {
+function Discover({ data, meta, answers, setAnswers, onObjection, next, phone, top, togglePrio, suggestPrio, prevents, asked, setAsked, trialClose }: { data: any; meta: any; answers: Answers; setAnswers: (a: Answers) => void; onObjection?: (k: string) => void; next?: () => void; phone?: boolean; top: string[]; togglePrio: (k: string) => void; suggestPrio: string[]; prevents: string[]; asked: string[]; setAsked: (a: string[]) => void; trialClose?: string | null }) {
   const done = Object.values(answers).filter(Boolean).length;
   const pick = (k: string) => (v: string) => setAnswers({ ...answers, [k]: v });
   const core = data.questions.filter((q: any) => data.core.includes(q.key));
   const rest = data.questions.filter((q: any) => !data.core.includes(q.key));
+  const coreDone = core.filter((q: any) => answers[q.key]).length;
+  const prioLabels = top.map((k) => meta.priorities.find((p: any) => p.key === k)?.label.toLowerCase()).filter(Boolean) as string[];
+  const pct = Math.round((100 * done) / Math.max(1, data.questions.length));
   return (
     <div className="space-y-4">
       <Technique t={data.technique} />
-      <div className="flex items-center justify-between text-[13px] text-ink-muted">
-        <span>{data.note}</span>
-        <span className="shrink-0 tabular">{done} van {data.questions.length}{done ? <button className="ml-2 font-semibold text-accent hover:underline" onClick={() => setAnswers({})}>opnieuw</button> : null}</span>
-      </div>
       <div>
-        <div className="mb-2 text-[15px] font-extrabold">{data.competitor ? `Kernvragen voor dit gesprek` : "Begin hiermee"}</div>
-        {data.competitor && <p className="mb-2 text-[12.5px] text-ink-muted">Hier zit het verschil met {data.competitor}. Begin open, vraag door, en laat de klant bij een kans zelf zeggen wat het betekent.</p>}
+        <div className="mb-1 flex items-center justify-between text-[13px] text-ink-muted">
+          <span>{data.note}</span>
+          <span className="shrink-0 tabular">{done} van {data.questions.length} bekend{done ? <button className="ml-2 font-semibold text-accent hover:underline" onClick={() => setAnswers({})}>opnieuw</button> : null}</span>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Wat weet je al"><div className="h-full rounded-full bg-[#00866f] transition-all" style={{ width: `${pct}%` }} /></div>
+      </div>
+      <Priorities meta={meta} top={top} toggle={togglePrio} suggest={suggestPrio} />
+      <PreventHints items={mergePrevent(data.prevent, prevents, meta.prevent)} phase="ontdekken" asked={asked} setAsked={setAsked} />
+      <div>
+        <div className="mb-2 text-[15px] font-extrabold">Kernvragen voor dit gesprek</div>
+        <p className="mb-2 text-[12.5px] text-ink-muted">Eerst wat bij deze situatie hoort, dan wat de klant belangrijk vindt en waar het verschil zit {data.market ? "met de meeste verzekeraars" : `met ${data.competitor}`}. Begin open, vraag door, en laat de klant bij een kans zelf zeggen wat het betekent.</p>
         <div className={cn("grid gap-3", !phone && "lg:grid-cols-2")}>
-          {core.map((q: any) => <CoreQuestion key={q.key} q={q} a={answers[q.key]} onPick={pick(q.key)} onObjection={onObjection} showTip={!!data.competitor} />)}
+          {core.map((q: any) => <CoreQuestion key={q.key} q={q} a={answers[q.key]} onPick={pick(q.key)} onObjection={onObjection} showTip />)}
         </div>
       </div>
-      {Object.entries(data.blocks).map(([b, label]: any) => {
-        const qs = rest.filter((q: any) => q.block === b);
+      {trialClose && coreDone >= Math.ceil(core.length / 2) && (
+        <Card className="flex flex-wrap items-center gap-3 p-4" style={tint("#00866f", 8)}>
+          <Flag className="h-5 w-5 shrink-0" />
+          <div className="min-w-0 flex-1"><div className="text-[12px] font-bold uppercase tracking-wide">Proefafsluiting (halverwege)</div><p className="text-[14.5px] font-semibold">“{trialClose}”</p></div>
+          <span className="text-[12px]">Twijfelt de klant? Vraag waarover, en ga daar eerst op in.</span>
+        </Card>
+      )}
+      {Object.entries(data.layers).map(([b, label]: any) => {
+        const qs = rest.filter((q: any) => q.layer === b);
         if (!qs.length) return null;
         return (
           <Card key={b} className="divide-y divide-line">
-            <div className="px-4 py-2.5 text-[13px] font-extrabold">{label}</div>
+            <div className="flex items-center justify-between px-4 py-2.5 text-[13px] font-extrabold"><span>{label}</span><span className="text-[12px] font-semibold text-ink-faint">{qs.filter((q: any) => answers[q.key]).length}/{qs.length}</span></div>
             {qs.map((q: any) => <SmallQuestion key={q.key} q={q} a={answers[q.key]} onPick={pick(q.key)} onObjection={onObjection} />)}
           </Card>
         );
       })}
-      <Summary data={data} answers={answers} next={next} />
+      <Summary text={summaryText(data.questions, answers, prioLabels)} next={next} />
     </div>
   );
 }
 
-function Compare({ ctx, onObjection, phone }: { ctx: any; onObjection: (k: string) => void; phone?: boolean }) {
+// ---------------------------------------------------------------- 3. vergelijken
+function Compare({ ctx, cname, onObjection, phone }: { ctx: any; cname: string; onObjection: (k: string) => void; phone?: boolean }) {
   const [full, setFull] = React.useState(false);
-  const tc = useQuery({ queryKey: ["talkcard", ctx.pid, "", ctx.vehicle, "oldtimer", ctx.persona], queryFn: () => api.get(`/insights/talkcard/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }) });
+  const cmp = useQuery({ queryKey: ["sales-compare", ctx.pid, ctx.vehicle, ctx.persona], queryFn: () => api.get(`/sales/compare/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }) });
   const sc = useQuery({ queryKey: ["sales-scen", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip], queryFn: () => api.get(`/sales/scenarios/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined }) });
-  if (!tc.data) return <Loading />;
-  if (!tc.data.ready) return <Card><EmptyState title={tc.data.message} /></Card>;
+  if (!cmp.data) return <Loading />;
   const skip = new Set<string>((ctx.skip || "").split(",").filter(Boolean));
   const rel = new Set<string>((ctx.relevant || "").split(",").filter(Boolean));
-  const sortRel = (xs: any[]) => xs.filter((x) => !skip.has(x.key) && x.weight > 0).sort((a, b) => Number(rel.has(b.key)) - Number(rel.has(a.key)));
-  const pro = sortRel(tc.data.vetera_better), con = sortRel(tc.data.competitor_better);
-  const name = tc.data.provider.name;
+  const prioFeat = new Set<string>();
+  // top 3 van de klant weegt het zwaarst
+  for (const k of (ctx.top || "").split(",").filter(Boolean)) (PRIO_FEATURES[k] || []).forEach((f) => prioFeat.add(f));
+  const score = (x: any) => (prioFeat.has(x.key) ? 2 : 0) + (rel.has(x.key) ? 1 : 0);
+  const sortRel = (xs: any[]) => xs.filter((x) => !skip.has(x.key) && x.weight > 0).sort((a, b) => score(b) - score(a));
+  const pro = sortRel(cmp.data.vetera_better), con = sortRel(cmp.data.competitor_better);
+  const name = ctx.market ? "meeste verzekeraars" : cname;
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] text-ink-muted">{rel.size || skip.size ? "Gefilterd op wat de klant belangrijk vindt." : "Tip: met de ontdekvragen valt weg wat voor de klant niet telt."}</span>
-        {!phone && <Segmented value={full ? "alles" : "klant"} onChange={(v) => setFull(v === "alles")} options={[{ value: "klant", label: "Voor deze klant" }, { value: "alles", label: "Volledige vergelijking" }]} />}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[13px] text-ink-muted">{ctx.market ? cmp.data.note : rel.size || skip.size || prioFeat.size ? "Gesorteerd op de top 3 en wat de klant belangrijk vindt." : "Tip: met de ontdekvragen valt weg wat voor de klant niet telt."}</span>
+        {!phone && !ctx.market && <Segmented value={full ? "alles" : "klant"} onChange={(v) => setFull(v === "alles")} options={[{ value: "klant", label: "Voor deze klant" }, { value: "alles", label: "Volledige vergelijking" }]} />}
       </div>
-      {full ? <TalkCard pid={ctx.pid} level="" vehicle={ctx.vehicle} persona={ctx.persona} onVehicle={() => {}} inCoach /> : <>
+      {full && !ctx.market ? <TalkCard pid={ctx.pid} level="" vehicle={ctx.vehicle} persona={ctx.persona} onVehicle={() => {}} inCoach /> : <>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <PointList title="Vertel dit (sterk voor deze klant)" color="#00775f" items={pro} name={name} rel={rel} onObjection={onObjection} empty="Geen aantoonbaar voordeel dat voor deze klant telt." />
-        <PointList title="Benoem dit eerlijk als het ter sprake komt" color="#c0332b" items={con} name={name} rel={rel} onObjection={onObjection} empty={`Geen punt waar ${name} aantoonbaar ruimer is (voor zover bekend).`} />
+        <PointList title="Vertel dit (sterk voor deze klant)" color="#00775f" items={pro} name={name} rel={rel} prio={prioFeat} onObjection={onObjection} empty="Geen aantoonbaar voordeel dat voor deze klant telt." />
+        <PointList title="Benoem dit eerlijk, liefst zelf en vroeg" color="#c0332b" items={con} name={name} rel={rel} prio={prioFeat} onObjection={onObjection} empty={ctx.market ? "Geen punt waar de meeste verzekeraars aantoonbaar ruimer zijn." : `Geen punt waar ${name} aantoonbaar ruimer is (voor zover bekend).`} />
       </div>
       <PriceTool ctx={ctx} />
       <Card className="p-5">
@@ -436,12 +695,12 @@ function Compare({ ctx, onObjection, phone }: { ctx: any; onObjection: (k: strin
               <div key={s.key} className={cn("rounded-[14px] p-4 ring-1 ring-line", !s.relevant && "opacity-60")}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="text-[14.5px] font-bold">{s.title}</div>
-                  <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold" style={tint(s.outcome === "vetera" ? "#00775f" : s.outcome === "concurrent" ? "#c0332b" : s.outcome === "gemengd" ? "#2a78d6" : "#6f6c88")}>{s.outcome === "vetera" ? "Vetera gunstiger" : s.outcome === "concurrent" ? `${name} gunstiger` : s.outcome === "gemengd" ? "deels gunstiger" : "geen verschil"}</span>
+                  <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold" style={tint(s.outcome === "vetera" ? "#00775f" : s.outcome === "concurrent" ? "#c0332b" : s.outcome === "gemengd" ? "#2a78d6" : "#6f6c88")}>{s.outcome === "vetera" ? "Vetera gunstiger" : s.outcome === "concurrent" ? `${ctx.market ? "elders" : name} gunstiger` : s.outcome === "gemengd" ? "deels gunstiger" : "geen verschil"}</span>
                 </div>
                 <p className="mt-1 text-[13px] italic text-ink-soft">“{s.story}”</p>
                 <ul className="mt-2 space-y-1">
                   {s.rows.map((r: any) => (
-                    <li key={r.feature} className="text-[12.5px]"><b>{r.feature}</b> <span style={{ color: VERDICT[r.verdict].color }}>({VERDICT[r.verdict].label})</span>: Vetera {r.vetera} · {name} {r.other}
+                    <li key={r.feature} className="text-[12.5px]"><b>{r.feature}</b> <span style={{ color: VERDICT[r.verdict].color }}>({VERDICT[r.verdict].label})</span>: Vetera {r.vetera} · {ctx.market ? "markt" : name} {r.other}
                       {r.sources.map((x: any, i: number) => <SourceRef key={i} versionId={x.version_id} page={x.page} quote={x.quote} label={x.side === "Vetera" ? "bron V" : "bron C"} className="ml-1" />)}
                     </li>
                   ))}
@@ -456,7 +715,14 @@ function Compare({ ctx, onObjection, phone }: { ctx: any; onObjection: (k: strin
   );
 }
 
-function PointList({ title, color, items, name, rel, onObjection, empty }: { title: string; color: string; items: any[]; name: string; rel: Set<string>; onObjection: (k: string) => void; empty: string }) {
+// Zelfde koppeling als PRIORITIES in de backend (services/conversation.py), alleen voor de volgorde op het scherm.
+const PRIO_FEATURES: Record<string, string[]> = {
+  premie: ["er_standaard"], waarde: ["waa_taxatie", "waa_totaal_verlies", "waa_indexatie"], pech: ["dek_pechhulp"],
+  vrij: ["geb_km_beperking", "acc_dagelijks_gebruik", "geb_buitenland"], schade: ["dek_volledig_casco", "dek_eigen_gebrek", "dek_vandalisme"],
+  diefstal: ["dek_diefstal", "acc_stalling"], evenementen: ["geb_evenementen", "geb_circuit", "dek_transport"], collectie: ["col_meerdere_voertuigen"], service: [],
+};
+
+function PointList({ title, color, items, name, rel, prio, onObjection, empty }: { title: string; color: string; items: any[]; name: string; rel: Set<string>; prio: Set<string>; onObjection: (k: string) => void; empty: string }) {
   return (
     <Card className="p-5">
       <div className="mb-3 text-[15px] font-extrabold" style={{ color }}>{title}</div>
@@ -464,7 +730,10 @@ function PointList({ title, color, items, name, rel, onObjection, empty }: { tit
         <ul className="space-y-2.5">
           {items.slice(0, 6).map((x) => (
             <li key={x.key} className="text-[13.5px]">
-              <div className="flex items-center gap-1.5 font-bold">{x.feature}{rel.has(x.key) && <span className="rounded-full bg-[#e3f7f1] px-1.5 text-[10.5px] font-bold text-[#00775f]">telt voor klant</span>}</div>
+              <div className="flex flex-wrap items-center gap-1.5 font-bold">{x.feature}
+                {prio.has(x.key) && <span className="rounded-full px-1.5 text-[10.5px] font-bold" style={tint("#e0a800", 18)}>top 3</span>}
+                {rel.has(x.key) && <span className="rounded-full px-1.5 text-[10.5px] font-bold" style={tint("#00775f", 14)}>telt voor klant</span>}
+              </div>
               <div className="text-ink-soft">Vetera: {x.vetera} · {name}: {x.other}
                 {x.vetera_source && <SourceRef versionId={x.vetera_source.version_id} page={x.vetera_source.page} quote={x.vetera_source.quote} label="bron V" className="ml-1" />}
                 {x.other_source && <SourceRef versionId={x.other_source.version_id} page={x.other_source.page} quote={x.other_source.quote} label="bron C" className="ml-1" />}
@@ -485,24 +754,24 @@ const parse = (s: string) => { const n = Number(String(s).replace(/\./g, "").rep
 function PriceTool({ ctx }: { ctx: any }) {
   const { data } = useQuery({ queryKey: ["sales-price", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip], queryFn: () => api.get(`/sales/price/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined }) });
   const [v, setV] = React.useState(""), [o, setO] = React.useState(""), [dmg, setDmg] = React.useState("2000");
-  React.useEffect(() => { if (data) { setV(data.offers.vetera ? String(Math.round(data.offers.vetera)) : ""); setO(data.offers.other ? String(Math.round(data.offers.other)) : ""); } }, [data]);
   if (!data) return null;
   const pv = parse(v), po = parse(o), d = parse(dmg) || 0;
   const diff = pv != null && po != null ? pv - po : null;
   const er = data.deductible;
   const erDiff = er.vetera != null && er.other != null ? Math.min(d, er.other) - Math.min(d, er.vetera) : null;
+  const other = data.market ? "elders" : data.competitor;
   return (
     <Card id="prijs" className="p-5">
       <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Calculator className="h-5 w-5 text-[#f2994a]" /> Prijsbezwaar omrekenen</div>
-      <p className="mb-3 text-[12.5px] text-ink-muted">{data.note}</p>
+      <p className="mb-3 text-[12.5px] text-ink-muted">Eerst de prijsladder: “Wat bedoelt u met goedkoper: wat u per maand betaalt, of wat u bij een schade zelf betaalt?” {data.note}</p>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.2fr]">
         <div className="space-y-2.5">
-          <PriceInput label="Jaarpremie Vetera" value={v} onChange={setV} hint={data.offers.vetera ? "mediaan uit offertes" : undefined} />
-          <PriceInput label={`Jaarpremie ${data.competitor}`} value={o} onChange={setO} hint={data.offers.other ? `mediaan uit ${data.offers.other_count} offerte(s)` : "uit de offerte van de klant"} />
+          <PriceInput label="Jaarpremie Vetera" value={v} onChange={setV} hint="uit je rekentool" />
+          <PriceInput label={data.market ? "Jaarpremie die de klant elders zag" : `Jaarpremie ${data.competitor}`} value={o} onChange={setO} hint="zoals de klant noemt" />
           {data.profiles.avg_diff_pct != null && <p className="text-[12px] text-ink-muted">Rekenprofielen: {data.competitor} gemiddeld {Math.abs(data.profiles.avg_diff_pct).toFixed(0)}% {data.profiles.avg_diff_pct < 0 ? "goedkoper" : "duurder"} ({data.profiles.profiles} profiel(en)).</p>}
         </div>
         <div className="rounded-[14px] bg-surface p-4">
-          {diff == null ? <p className="text-[13px] text-ink-muted">Vul beide jaarpremies in. Niets wordt geschat.</p> : (
+          {diff == null ? <p className="text-[13px] text-ink-muted">Vul beide jaarpremies in. Niets wordt geschat of opgeslagen.</p> : (
             <>
               <div className="text-[12px] font-semibold uppercase tracking-wide text-ink-faint">Verschil</div>
               <div className="text-[28px] font-extrabold tabular leading-tight">{diff > 0 ? `Vetera ${eur0(diff)} duurder` : diff < 0 ? `Vetera ${eur0(-diff)} goedkoper` : "Even duur"}</div>
@@ -512,7 +781,7 @@ function PriceTool({ ctx }: { ctx: any }) {
               )}
               {diff > 0 && data.strengths.length > 0 && (
                 <div className="mt-3 text-[13px]"><b>Daarvoor krijgt de klant:</b>
-                  <ul className="mt-1 list-disc pl-5">{data.strengths.map((s: any) => <li key={s.feature}>{s.feature}: {s.vetera} (bij {data.competitor}: {s.other})</li>)}</ul>
+                  <ul className="mt-1 list-disc pl-5">{data.strengths.map((s: any) => <li key={s.feature}>{s.feature}: {s.vetera} ({other}: {s.other})</li>)}</ul>
                 </div>
               )}
               {diff > 0 && <p className="mt-3 rounded-[10px] bg-white p-2.5 text-[13px] italic">“Het verschil is {eur0(diff / 12)} per maand. Daarvoor {data.strengths[0] ? `is bijvoorbeeld ${data.strengths[0].feature.toLowerCase()} bij ons ${data.strengths[0].vetera}` : "krijgt u wat ik net liet zien"}. Wat is dat voor u waard?”</p>}
@@ -528,21 +797,22 @@ function PriceInput({ label, value, onChange, hint }: { label: string; value: st
   return (
     <label className="block">
       <span className="text-[12.5px] font-semibold">{label}{hint && <span className="font-normal text-ink-faint"> · {hint}</span>}</span>
-      <input inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="€ per jaar"
+      <input inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="€ per jaar" autoComplete="off"
         className="mt-1 h-10 w-full rounded-[10px] border-0 bg-surface px-3 text-[15px] tabular ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#f2994a]" />
     </label>
   );
 }
 
+// ---------------------------------------------------------------- 4. bezwaren
 function Objections({ ctx, selected, onSelect }: { ctx: any; selected: string | null; onSelect: (k: string) => void }) {
   const menu = useQuery({ queryKey: ["sales-menu", ctx.pid, ctx.vehicle, ctx.persona], queryFn: () => api.get(`/sales/objections/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }) });
   const key = selected || "prijs";
-  const ans = useQuery({ queryKey: ["sales-obj", ctx.pid, key, ctx.vehicle, ctx.persona, ctx.skip], queryFn: () => api.get(`/sales/objection/${ctx.pid}`, { key, vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined }), placeholderData: (p) => p });
+  const ans = useQuery({ queryKey: ["sales-obj", ctx.pid, key, ctx.vehicle, ctx.persona, ctx.skip, ctx.situation], queryFn: () => api.get(`/sales/objection/${ctx.pid}`, { key, vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined, situation: ctx.situation || undefined }), placeholderData: (p) => p });
   const [showAll, setShowAll] = React.useState(false);
   if (!menu.data) return <Loading />;
   const feats = menu.data.features.filter((f: any) => showAll || f.verdict !== "onbekend");
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_1fr]">
       <Card className="p-4">
         <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">De klant zegt…</div>
         <div className="space-y-1">
@@ -558,23 +828,25 @@ function Objections({ ctx, selected, onSelect }: { ctx: any; selected: string | 
         </div>
         <button onClick={() => setShowAll(!showAll)} className="mt-2 text-[12px] font-semibold text-accent hover:underline">{showAll ? "Alleen bekende kenmerken" : "Ook onbekende kenmerken"}</button>
       </Card>
-      {!ans.data ? <Loading /> : <ObjectionAnswer a={ans.data} pid={ctx.pid} />}
+      {!ans.data ? <Loading /> : <ObjectionAnswer a={ans.data} pid={ctx.pid} situation={ctx.situation} />}
     </div>
   );
 }
 
 const STEP_COLOR: Record<string, string> = { Erkennen: "#2a78d6", Vragen: "#7b5cf0", Onderbouwen: "#00866f", Voorstel: "#f2994a" };
 
-function ObjectionAnswer({ a, pid }: { a: any; pid: number }) {
+function ObjectionAnswer({ a, pid, situation }: { a: any; pid: number; situation?: string }) {
   const [asked, setAsked] = React.useState(false);
-  const [prop, setProp] = React.useState<{ author: string; text: string } | null>(null);
+  const [prop, setProp] = React.useState<{ author: string; text: string; onlyHere: boolean } | null>(null);
+  const [me] = useMyName();
   React.useEffect(() => { setAsked(false); setProp(null); }, [a.key]);
   const research = async () => {
+    if (!pid) { toast("Kies eerst de verzekeraar waar de klant het over heeft."); return; }
     try { await api.post("/insights/feedback", { provider_id: pid, feature: a.label, note: "Klantvraag in een gesprek; nog onbekend. Graag uitzoeken." }); setAsked(true); toast.success("Doorgezet: de teamleider ziet de vraag"); } catch (e: any) { toast.error(e.message); }
   };
   const propose = async () => {
     if (!prop) return;
-    try { await api.post("/sales/scripts", { objection_key: a.key, text: prop.text, author: prop.author }); toast.success("Voorgesteld; de teamleider kan het vastzetten"); setProp(null); } catch (e: any) { toast.error(e.message); }
+    try { await api.post("/sales/scripts", { objection_key: a.key, text: prop.text, author: prop.author, situation: prop.onlyHere ? situation : undefined }); toast.success("Voorgesteld; de teamleider kan het vastzetten"); setProp(null); } catch (e: any) { toast.error(e.message); }
   };
   return (
     <Card className="overflow-hidden">
@@ -584,9 +856,9 @@ function ObjectionAnswer({ a, pid }: { a: any; pid: number }) {
         {a.verdict && <span className="mt-1 inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold" style={tint(VERDICT[a.verdict].color)}>Feit: {VERDICT[a.verdict].label}</span>}
       </div>
       {a.scripts.length > 0 && (
-        <div className="border-b border-line bg-[#e3f7f1] px-5 py-3 text-[13.5px] text-[#00553f]">
+        <div className="border-b border-line px-5 py-3 text-[13.5px]" style={tint("#00775f", 10)}>
           <div className="text-[11.5px] font-bold uppercase tracking-wide">Werkt in de praktijk · vastgezet door teamleider</div>
-          {a.scripts.map((s: any) => <p key={s.id} className="mt-1">“{s.text}”{s.author && <span className="text-[12px] opacity-75"> ({s.author})</span>}</p>)}
+          {a.scripts.map((s: any) => <p key={s.id} className="mt-1">“{s.text}”{s.author && <span className="text-[12px] opacity-75"> ({s.author})</span>}{s.situation && <span className="ml-1 rounded-full bg-white/60 px-1.5 text-[11px] font-bold">voor deze situatie</span>}</p>)}
         </div>
       )}
       <ol className="space-y-3 px-5 py-4">
@@ -605,12 +877,13 @@ function ObjectionAnswer({ a, pid }: { a: any; pid: number }) {
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface/50 px-5 py-3">
         {a.tools.includes("prijs") && <span className="text-[12.5px] text-ink-muted">Reken het om bij <b>Vergelijken → Prijsbezwaar</b>.</span>}
         {a.action === "uitzoeken" && <Button size="sm" variant="primary" disabled={asked} icon={<HelpCircle className="h-3.5 w-3.5" />} onClick={research}>{asked ? "Doorgezet" : "Uitzoeken"}</Button>}
-        <Button size="sm" variant="ghost" onClick={() => setProp(prop ? null : { author: "", text: "" })}>Mijn antwoord werkte: voorstellen</Button>
+        <Button size="sm" variant="ghost" onClick={() => setProp(prop ? null : { author: me, text: "", onlyHere: false })}>Mijn antwoord werkte: voorstellen</Button>
         <span className="ml-auto text-[11.5px] text-ink-faint">{a.note}</span>
       </div>
       {prop && (
         <div className="space-y-2 border-t border-line px-5 py-3">
-          <textarea value={prop.text} onChange={(e) => setProp({ ...prop, text: e.target.value })} rows={3} aria-label="Jouw antwoord" placeholder="Wat zei je precies, en waarom werkte het?" className="w-full rounded-[10px] border-0 bg-surface p-3 text-[13.5px] ring-1 ring-line" />
+          <textarea value={prop.text} onChange={(e) => setProp({ ...prop, text: e.target.value })} rows={3} aria-label="Jouw antwoord" placeholder="Wat zei je precies, en waarom werkte het? (zonder klantgegevens)" className="w-full rounded-[10px] border-0 bg-surface p-3 text-[13.5px] ring-1 ring-line" />
+          {situation && <label className="flex items-center gap-2 text-[12.5px] font-semibold"><input type="checkbox" checked={prop.onlyHere} onChange={(e) => setProp({ ...prop, onlyHere: e.target.checked })} /> Alleen voor deze gesprekssituatie</label>}
           <div className="flex gap-2"><input value={prop.author} onChange={(e) => setProp({ ...prop, author: e.target.value })} placeholder="Je voornaam" aria-label="Je voornaam" className="h-9 flex-1 rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" /><Button size="sm" variant="primary" onClick={propose}>Voorstellen</Button></div>
         </div>
       )}
@@ -618,11 +891,12 @@ function ObjectionAnswer({ a, pid }: { a: any; pid: number }) {
   );
 }
 
-function Close({ ctx, used }: { ctx: any; used: string[] }) {
-  const { data } = useQuery({ queryKey: ["sales-close", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip, ctx.relevant], queryFn: () => api.get(`/sales/closing/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined, relevant: ctx.relevant || undefined }) });
+// ---------------------------------------------------------------- 5. afsluiten
+function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: boolean }) {
+  const { data } = useQuery({ queryKey: ["sales-close", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip, ctx.relevant, ctx.top, ctx.situation], queryFn: () => api.get(`/sales/closing/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined, relevant: ctx.relevant || undefined, priorities: ctx.top || undefined, situation: ctx.situation || undefined }) });
   const menu = useQuery({ queryKey: ["sales-menu", ctx.pid, ctx.vehicle, ctx.persona], queryFn: () => api.get(`/sales/objections/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }) });
   const [me] = useMyName();
-  const [mail, setMail] = React.useState(""), [naam, setNaam] = React.useState(""), [adv, setAdv] = React.useState(me);
+  const [mail, setMail] = React.useState(""), [adv, setAdv] = React.useState(me);
   const [attach, setAttach] = React.useState(true);
   const [warn, setWarn] = React.useState<any[]>([]);
   const [rec, setRec] = React.useState<{ objection: string; argument: string; outcome: string }>({ objection: "", argument: "", outcome: "" });
@@ -630,23 +904,24 @@ function Close({ ctx, used }: { ctx: any; used: string[] }) {
   const ATTACH = "In de bijlage vindt u een overzicht van wat voor u belangrijk is, met de voorwaarden naast elkaar.\n\n";
   React.useEffect(() => { if (data) setMail(data.mail.replace("Ik stuur de polisvoorwaarden mee", (attach ? ATTACH : "") + "Ik stuur de polisvoorwaarden mee")); }, [data]); // eslint-disable-line
   const toggleAttach = (v: boolean) => { setAttach(v); setMail((m) => (v ? (m.includes(ATTACH) ? m : m.replace("Ik stuur de polisvoorwaarden mee", ATTACH + "Ik stuur de polisvoorwaarden mee")) : m.replace(ATTACH, ""))); };
-  const sheetUrl = `/klantvergelijking?${new URLSearchParams(Object.entries({ c: String(ctx.pid), v: ctx.vehicle, k: ctx.persona, relevant: ctx.relevant, skip: ctx.skip, answers: ctx.answers }).filter(([, v]) => v) as [string, string][]).toString()}`;
+  const sheetUrl = `/klantvergelijking?${new URLSearchParams(Object.entries({ c: String(ctx.pid), v: ctx.vehicle, k: ctx.persona, relevant: ctx.relevant, skip: ctx.skip, answers: ctx.answers, top: ctx.top }).filter(([, v]) => v) as [string, string][]).toString()}`;
   React.useEffect(() => { setRec((r) => ({ ...r, objection: r.objection || used[used.length - 1] || "" })); }, [used]);
-  React.useEffect(() => { const t = setTimeout(() => { if (mail) api.post<any[]>("/sales/tone", { text: mail }).then(setWarn).catch(() => {}); }, 400); return () => clearTimeout(t); }, [mail]);
+  React.useEffect(() => { const t = setTimeout(() => { if (mail) api.post<any[]>("/sales/tone", { text: mail, situation: ctx.situation }).then(setWarn).catch(() => {}); }, 400); return () => clearTimeout(t); }, [mail, ctx.situation]);
   const ai = useAiAction("/ai/followup-mail", { onDone: (r: any) => { setMail(r.body); toast.success("Herschreven; controleer de tekst"); } });
   if (!data) return <Loading />;
-  const filled = mail.split("{naam}").join(naam || "{naam}").split("{adviseur}").join(adv || "{adviseur}");
-  const copy = async () => { try { await navigator.clipboard.writeText(filled); toast.success("Gekopieerd"); } catch { toast.error("Kopiëren lukt niet in deze browser"); } };
+  const filled = mail.split("{adviseur}").join(adv || "{adviseur}");
+  const copy = async () => { try { await navigator.clipboard.writeText(filled); toast.success("Gekopieerd; vul de naam van de klant in je mailprogramma in"); } catch { toast.error("Kopiëren lukt niet in deze browser"); } };
   const save = async () => {
-    try { await api.post("/sales/record", { provider_id: ctx.pid, ...rec, adviser: me || undefined }); setSaved(true); toast.success("Vastgelegd; zo leert het team wat werkt"); } catch (e: any) { toast.error(e.message); }
+    try { await api.post("/sales/record", { provider_id: ctx.pid || undefined, situation: ctx.situation, style: ctx.style || undefined, ...rec, adviser: me || undefined }); setSaved(true); toast.success("Vastgelegd; zo leert het team wat werkt"); } catch (e: any) { toast.error(e.message); }
   };
   const label = (k: string) => menu.data?.fixed.find((o: any) => o.key === k)?.label || menu.data?.features.find((o: any) => o.key === k)?.label || k;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.3fr]">
       <div className="space-y-4">
         <Card className="p-5">
-          <div className="mb-2 text-[15px] font-extrabold">Vraag om de volgende stap</div>
-          <ul className="space-y-2">{data.suggestions.map((s: string, i: number) => <li key={i} className="rounded-[12px] bg-surface px-3 py-2 text-[14px]">“{s}”</li>)}</ul>
+          <div className="mb-2 text-[15px] font-extrabold">{sensitive ? "Rustig afronden" : "Vraag om de volgende stap"}</div>
+          {!ctx.top && <p className="mb-2 text-[12.5px] text-ink-muted">Tip: met de top 3 van de klant (Ontdekken) verwijst de afsluiting terug naar wat de klant zelf het belangrijkst vond.</p>}
+          <ul className="space-y-2">{data.suggestions.map((s: string, i: number) => <li key={i} className={cn("rounded-[12px] px-3 py-2 text-[14px]", i === 0 && ctx.top ? "font-semibold ring-1 ring-[#e0a800]" : "bg-surface")}>“{s}”</li>)}</ul>
         </Card>
         <Card className="p-5">
           <div className="mb-2 text-[15px] font-extrabold">Hoe liep het af?</div>
@@ -658,13 +933,12 @@ function Close({ ctx, used }: { ctx: any; used: string[] }) {
             <div><div className="mb-1 font-semibold">Afloop</div>
               <div className="flex flex-wrap gap-1.5">{[["behouden", "Kiest Vetera"], ["verloren", "Blijft / gaat elders"], ["onbekend", "Nog open"]].map(([k, l]) => <Pick key={k} on={rec.outcome === k} onClick={() => setRec({ ...rec, outcome: k })}>{l}</Pick>)}</div></div>
             <Button variant="primary" disabled={!rec.outcome || saved} onClick={save}>{saved ? "Vastgelegd" : "Vastleggen"}</Button>
-            <p className="text-[11.5px] text-ink-muted">Zonder naam of andere persoonsgegevens.{me ? ` Telt mee in jouw voortgang (${me}).` : ""}</p>
+            <p className="text-[11.5px] text-ink-muted">Alleen situatie, koopstijl, bezwaar, argument en afloop. Geen naam, offerte of andere klantgegevens.{me ? ` Telt mee in jouw voortgang (${me}).` : ""}</p>
           </div>
         </Card>
-        <FollowUpForm pid={ctx.pid} objection={rec.objection} />
         <Card className="p-5">
           <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><FileText className="h-5 w-5 text-[#2a78d6]" /> Klantvergelijking (A4)</div>
-          <p className="mb-3 text-[12.5px] text-ink-muted">Eén pagina in klanttaal: wat de klant belangrijk vindt, en hoe dat bij Vetera en de huidige verzekeraar geregeld is. Alleen gecontroleerde gegevens; eerlijk waar de ander ruimer is.</p>
+          <p className="mb-3 text-[12.5px] text-ink-muted">Eén pagina in klanttaal: wat de klant belangrijk vindt, en hoe dat bij Vetera en {ctx.market ? "de meeste verzekeraars" : "de huidige verzekeraar"} geregeld is. Alleen gecontroleerde gegevens; eerlijk waar de ander ruimer is.</p>
           <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.open(sheetUrl, "_blank")}>Openen en opslaan als pdf</Button>
         </Card>
       </div>
@@ -672,13 +946,13 @@ function Close({ ctx, used }: { ctx: any; used: string[] }) {
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="text-[15px] font-extrabold">Vervolgmail</div>
           <div className="flex gap-2">
-            {ai.allowed ? <Button size="sm" variant="ghost" icon={<Sparkles className="h-3.5 w-3.5" />} loading={ai.busy} onClick={() => ai.start({ provider_id: ctx.pid, vehicle: ctx.vehicle, keys: data.points, draft: mail })}>Vriendelijker (AI)</Button> : null}
+            {ai.allowed && ctx.pid ? <Button size="sm" variant="ghost" icon={<Sparkles className="h-3.5 w-3.5" />} loading={ai.busy} onClick={() => ai.start({ provider_id: ctx.pid, vehicle: ctx.vehicle, keys: data.points, draft: mail })}>Vriendelijker (AI)</Button> : null}
             <Button size="sm" variant="primary" icon={<Copy className="h-3.5 w-3.5" />} onClick={copy}>Kopiëren</Button>
           </div>
         </div>
-        <div className="mb-2 grid grid-cols-2 gap-2">
-          <input value={naam} onChange={(e) => setNaam(e.target.value)} placeholder="Naam klant (blijft lokaal)" aria-label="Naam klant" className="h-9 rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" />
-          <input value={adv} onChange={(e) => setAdv(e.target.value)} placeholder="Jouw naam" aria-label="Jouw naam" className="h-9 rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" />
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <input value={adv} onChange={(e) => setAdv(e.target.value)} placeholder="Jouw naam" aria-label="Jouw naam" className="h-9 w-[180px] rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" />
+          <span className="text-[12px] text-ink-muted">‘{"{naam}"}’ vul je pas in je mailprogramma in.</span>
         </div>
         <label className="mb-2 flex items-center gap-2 text-[12.5px] font-semibold"><input type="checkbox" checked={attach} onChange={(e) => toggleAttach(e.target.checked)} /> Klantvergelijking als bijlage noemen</label>
         <textarea value={mail} onChange={(e) => setMail(e.target.value)} rows={14} aria-label="Vervolgmail" className="w-full rounded-[12px] border-0 bg-surface p-3 text-[13.5px] leading-relaxed ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]" />
@@ -694,29 +968,4 @@ function Close({ ctx, used }: { ctx: any; used: string[] }) {
 
 function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button onClick={onClick} className={cn("rounded-full px-3 py-1 text-[12.5px] font-semibold ring-1", on ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-surface")}>{children}</button>;
-}
-
-function FollowUpForm({ pid, objection }: { pid: number; objection: string }) {
-  const [me] = useMyName();
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-  const [ref, setRef] = React.useState(""), [due, setDue] = React.useState(tomorrow), [done, setDone] = React.useState(false);
-  const save = async () => {
-    try {
-      await api.post("/sales/followups", { reference: ref, due_date: due, provider_id: pid, objection: objection || undefined, adviser: me || undefined });
-      setDone(true); toast.success("Terugbelafspraak vastgelegd");
-    } catch (e: any) { toast.error(e.message); }
-  };
-  return (
-    <Card className="p-5">
-      <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><CalendarPlus className="h-5 w-5 text-[#00866f]" /> Terugbellen</div>
-      <p className="mb-3 text-[12.5px] text-ink-muted">Alleen een eigen referentie (bijv. offertenummer) en een datum. Geen naam, telefoon of e-mail.</p>
-      {done ? <p className="text-[13px] font-semibold text-[#00775f]">Vastgelegd. Je ziet hem bij <Link to="/opvolgen" className="underline">Opvolgen</Link>.</p> : (
-        <div className="flex flex-wrap gap-2">
-          <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Offertenummer" aria-label="Referentie" className="h-9 w-[160px] rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" />
-          <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Terugbeldatum" className="h-9 rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" />
-          <Button size="sm" variant="primary" disabled={!ref || !due} onClick={save}>Vastleggen</Button>
-        </div>
-      )}
-    </Card>
-  );
 }

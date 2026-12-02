@@ -1,6 +1,4 @@
 """Vraagtechniek, opvolglijst, voortgang, klantvergelijking, werklijst, deze week, invulhulp en teamleidercode."""
-from datetime import date, timedelta
-
 from tests.test_roles_startpack import _diff_setup
 
 
@@ -21,21 +19,12 @@ def test_discovery_spin_and_summary(client):
     assert client.get("/api/sales/summary").json()["text"] == ""
 
 
-def test_followups_without_personal_data(client):
+def test_no_followups_and_no_offers(client):
+    """Klant- en offertegegevens worden nooit in deze tool vastgelegd: de routes bestaan niet (meer)."""
     vet, comp, vp, cp = _diff_setup(client)
-    today = date.today().isoformat()
-    for bad in ("Jan Jansen", "jan@example.nl", "0612345678", "Dorpsstraat 12", ""):
-        assert client.post("/api/sales/followups", json={"reference": bad, "due_date": today}).status_code == 422
-    a = client.post("/api/sales/followups", json={"reference": "OFF-2026-118", "due_date": today, "adviser": "Sanne",
-                                                  "provider_id": comp["id"], "objection": "nadenken"}).json()
-    assert a["today"] and a["provider"] == "Testverzekeraar" and a["objection_label"] == "Ik denk erover na"
-    later = (date.today() + timedelta(days=3)).isoformat()
-    client.post("/api/sales/followups", json={"reference": "OFF-2026-119", "due_date": later, "adviser": "Joris"})
-    mine = client.get("/api/sales/followups", params={"adviser": "sanne"}).json()
-    assert [x["reference"] for x in mine["items"]] == ["OFF-2026-118"] and mine["today"] == 1
-    client.patch(f"/api/sales/followups/{a['id']}", json={"status": "afgerond"})
-    assert client.get("/api/sales/followups", params={"adviser": "Sanne"}).json()["items"] == []
-    assert client.delete(f"/api/sales/followups/{a['id']}").json()["ok"]
+    assert client.post("/api/sales/followups", json={"reference": "OFF-1", "due_date": "2026-01-01"}).status_code in (404, 405)
+    assert client.post("/api/insights/offers", json={"provider_id": comp["id"], "amount": "100"}).status_code in (404, 405)
+    assert "offers" not in client.get(f"/api/sales/price/{comp['id']}").json()
 
 
 def test_my_progress_is_personal(client):

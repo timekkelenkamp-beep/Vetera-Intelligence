@@ -17,56 +17,93 @@ def _run(fn, *a, **kw):
         raise HTTPException(422, str(exc)) from exc
 
 
+def _pid(provider_id: int | None) -> int | None:
+    return provider_id or None  # 0 of leeg = geen concurrent: vergelijk met de markt
+
+
+@router.get("/meta")
+def meta():
+    from ..services import conversation
+    return conversation.catalog()
+
+
+@router.get("/plan")
+def plan(situation: str | None = None, style: str | None = None, profile: str | None = None, provider_id: int | None = None,
+         vehicle: str = "auto", persona: str | None = None, priorities: str | None = None, db: Session = Depends(get_db)):
+    from ..services import conversation
+    return _run(conversation.plan, db, situation, style, profile, _pid(provider_id), vehicle, persona, priorities)
+
+
+@router.get("/signals")
+def signals(q: str):
+    from ..services import conversation
+    return conversation.signals(q[:2000])
+
+
+@router.get("/situation-stats")
+def situation_stats(days: int = 180, db: Session = Depends(get_db)):
+    from ..services import conversation
+    return conversation.situation_stats(db, max(7, min(days, 730)))
+
+
 @router.get("/discovery")
 def discovery(provider_id: int | None = None, vehicle: str = "auto", level: str | None = None, persona: str | None = None,
-              db: Session = Depends(get_db)):
-    return _run(sales.discovery, db, provider_id, vehicle, level, persona)
+              situation: str | None = None, priorities: str | None = None, db: Session = Depends(get_db)):
+    return _run(sales.discovery, db, _pid(provider_id), vehicle, level, persona, situation, priorities)
 
 
+# Routes met {provider_id}: 0 = geen concurrent (vergelijking met de markt).
 @router.get("/objections/{provider_id}")
 def objection_menu(provider_id: int, vehicle: str = "auto", level: str | None = None, persona: str | None = None,
                    db: Session = Depends(get_db)):
-    return _run(sales.objection_menu, db, provider_id, vehicle, level, persona)
+    return _run(sales.objection_menu, db, _pid(provider_id), vehicle, level, persona)
 
 
 @router.get("/objection/{provider_id}")
 def objection(provider_id: int, key: str, vehicle: str = "auto", level: str | None = None, persona: str | None = None,
-              skip: str | None = None, db: Session = Depends(get_db)):
-    return _run(sales.objection, db, key, provider_id, vehicle, level, persona, skip)
+              skip: str | None = None, situation: str | None = None, db: Session = Depends(get_db)):
+    return _run(sales.objection, db, key, _pid(provider_id), vehicle, level, persona, skip, situation)
 
 
 @router.get("/match")
 def match(q: str, provider_id: int | None = None, db: Session = Depends(get_db)):
-    return sales.match_objection(db, q, provider_id)
+    return sales.match_objection(db, q[:2000], _pid(provider_id))
+
+
+@router.get("/compare/{provider_id}")
+def compare(provider_id: int, vehicle: str = "auto", level: str | None = None, persona: str | None = None,
+            db: Session = Depends(get_db)):
+    return _run(sales.compare, db, _pid(provider_id), vehicle, level, persona)
 
 
 @router.get("/price/{provider_id}")
 def price(provider_id: int, vehicle: str = "auto", level: str | None = None, persona: str | None = None,
           skip: str | None = None, db: Session = Depends(get_db)):
-    return _run(sales.price_context, db, provider_id, vehicle, level, persona, skip)
+    return _run(sales.price_context, db, _pid(provider_id), vehicle, level, persona, skip)
 
 
 @router.get("/scenarios/{provider_id}")
 def scenarios(provider_id: int, vehicle: str = "auto", level: str | None = None, persona: str | None = None,
               skip: str | None = None, db: Session = Depends(get_db)):
-    return _run(sales.scenarios, db, provider_id, vehicle, level, persona, skip)
+    return _run(sales.scenarios, db, _pid(provider_id), vehicle, level, persona, skip)
 
 
 @router.get("/cheat/{provider_id}")
 def cheat(provider_id: int, vehicle: str = "auto", level: str | None = None, persona: str | None = None,
-          db: Session = Depends(get_db)):
-    return _run(sales.cheat_sheet, db, provider_id, vehicle, level, persona)
+          situation: str | None = None, db: Session = Depends(get_db)):
+    return _run(sales.cheat_sheet, db, _pid(provider_id), vehicle, level, persona, situation)
 
 
 @router.get("/closing/{provider_id}")
 def closing(provider_id: int, vehicle: str = "auto", level: str | None = None, persona: str | None = None,
-            relevant: str | None = None, skip: str | None = None, db: Session = Depends(get_db)):
-    return _run(sales.closing, db, provider_id, vehicle, level, persona, relevant, skip)
+            relevant: str | None = None, skip: str | None = None, priorities: str | None = None,
+            situation: str | None = None, db: Session = Depends(get_db)):
+    return _run(sales.closing, db, _pid(provider_id), vehicle, level, persona, relevant, skip, priorities, situation)
 
 
 @router.post("/tone")
 def tone(data: dict):
-    return sales.tone_check(str(data.get("text") or "")[:8000])
+    return sales.tone_check(str(data.get("text") or "")[:8000], data.get("situation"))
 
 
 @router.post("/record")
@@ -81,7 +118,8 @@ def stats(days: int = 180, db: Session = Depends(get_db)):
 
 @router.post("/scripts")
 def propose(data: dict, db: Session = Depends(get_db)):
-    return _run(sales.propose_script, db, data.get("objection_key") or "", data.get("text") or "", data.get("author"))
+    return _run(sales.propose_script, db, data.get("objection_key") or "", data.get("text") or "", data.get("author"),
+                data.get("situation"))
 
 
 @router.patch("/scripts/{sid}")
@@ -90,33 +128,13 @@ def script_status(sid: int, data: dict, db: Session = Depends(get_db)):
 
 
 @router.get("/practice")
-def practice(vehicle: str = "auto", n: int = 8, db: Session = Depends(get_db)):
-    return sales.practice_quiz(db, vehicle, max(4, min(n, 16)))
+def practice(vehicle: str = "auto", n: int = 8, kind: str | None = None, db: Session = Depends(get_db)):
+    return sales.practice_quiz(db, vehicle, max(4, min(n, 16)), None, kind)
 
 
 @router.get("/summary")
-def summary(answers: str | None = None):
-    return sales.summarize(sales.parse_answers(answers))
-
-
-@router.get("/followups")
-def followups(adviser: str | None = None, status: str | None = "open", db: Session = Depends(get_db)):
-    return sales.followups(db, adviser, status or None)
-
-
-@router.post("/followups")
-def add_followup(data: dict, db: Session = Depends(get_db)):
-    return _run(sales.add_followup, db, data)
-
-
-@router.patch("/followups/{fid}")
-def update_followup(fid: int, data: dict, db: Session = Depends(get_db)):
-    return _run(sales.update_followup, db, fid, data)
-
-
-@router.delete("/followups/{fid}")
-def delete_followup(fid: int, db: Session = Depends(get_db)):
-    return sales.delete_followup(db, fid)
+def summary(answers: str | None = None, priorities: str | None = None):
+    return sales.summarize(sales.parse_answers(answers), priorities)
 
 
 @router.get("/me")
@@ -127,5 +145,5 @@ def me(name: str | None = None, days: int = 90, db: Session = Depends(get_db)):
 @router.get("/client-sheet/{provider_id}")
 def client_sheet(provider_id: int, vehicle: str = "auto", level: str | None = None, persona: str | None = None,
                  relevant: str | None = None, skip: str | None = None, answers: str | None = None,
-                 db: Session = Depends(get_db)):
-    return _run(sales.client_sheet, db, provider_id, vehicle, level, persona, relevant, skip, answers)
+                 priorities: str | None = None, db: Session = Depends(get_db)):
+    return _run(sales.client_sheet, db, _pid(provider_id), vehicle, level, persona, relevant, skip, answers, priorities)

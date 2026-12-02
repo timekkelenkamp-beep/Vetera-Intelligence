@@ -132,10 +132,3 @@ def test_gaps_suggest_feedback_offer(client):
     assert client.post("/api/insights/feedback", json={"provider_id": comp["id"], "feature": "Pechhulp", "note": "Klant zegt anders",
                                                         "finding_id": fin}).status_code == 200
     assert client.get("/api/insights/gaps").json()["feedback"][0]["title"].startswith("Klopt niet: Testverzekeraar")
-    # offerte van een klant
-    assert client.post("/api/insights/offers", json={"provider_id": comp["id"], "amount": "-5"}).status_code == 422
-    r = client.post("/api/insights/offers", json={"provider_id": comp["id"], "amount": "12,50", "period": "maand",
-                                                   "level": "wa_volledig_casco", "build_year": 1972, "vehicle": "auto"}).json()
-    assert r["annual_premium"] == 150
-    p = client.get("/api/premiums", params={"provider_id": comp["id"]}).json()[0]
-    assert p["observation_type"] == "handmatige_offerte" and p["build_year"] == 1972 and p["visibility"] == "niet_publiek"

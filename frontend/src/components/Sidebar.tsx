@@ -6,7 +6,7 @@ import { ChevronDown, LogOut } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { AI_ONLY, MODULES, NAV_ADVISOR, NAV_MAIN, NAV_MORE, tileStyle, type ModuleKey } from "@/lib/modules";
-import { useMyName, useRole } from "@/lib/role";
+import { useRole } from "@/lib/role";
 
 function Item({ k, count, label }: { k: ModuleKey; count?: number; label?: string }) {
   const n = MODULES[k];
@@ -33,8 +33,6 @@ export function Sidebar({ cloud }: { cloud?: boolean }) {
   const advisor = role !== "teamleider";
   const moreItems = NAV_MORE.filter((k) => !advisor || !AI_ONLY.includes(k));
   const work = useQuery({ queryKey: ["worklist"], queryFn: () => api.get("/insights/worklist"), enabled: !advisor, staleTime: 60_000 });
-  const [name] = useMyName();
-  const calls = useQuery({ queryKey: ["followups", name], queryFn: () => api.get("/sales/followups", { adviser: name || undefined }), enabled: advisor, refetchInterval: 300_000 });
   const notes = useQuery({ queryKey: ["notif-count"], queryFn: () => api.get<any[]>("/notifications", { status: "nieuw" }), refetchInterval: 60_000 });
   const count = notes.data?.length || 0;
   const inMore = NAV_MORE.some((k) => MODULES[k].to !== "/" && loc.pathname.startsWith(MODULES[k].to));
@@ -52,7 +50,7 @@ export function Sidebar({ cloud }: { cloud?: boolean }) {
         </div>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3">
-        {advisor ? NAV_ADVISOR.map((k) => <Item key={k} k={k} label={k === "overzicht" ? "Gesprek" : undefined} count={k === "opvolgen" ? calls.data?.today : undefined} />) : <>
+        {advisor ? NAV_ADVISOR.map((k) => <Item key={k} k={k} label={k === "overzicht" ? "Gesprek" : undefined} />) : <>
         {NAV_MAIN.map((k) => <Item key={k} k={k} count={k === "werklijst" ? work.data?.items?.filter((i: any) => i.key !== "beoordelen").reduce((a: number, i: any) => a + i.count, 0) : undefined} />)}
         <button onClick={() => setMore((v) => !v)} className="mt-2 flex w-full items-center gap-3 rounded-[12px] px-2.5 py-[8px] text-left text-[14px] font-medium text-ink-soft hover:bg-surface hover:text-ink" aria-expanded={more}>
           <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[8px] bg-surface-sunken text-ink-muted"><ChevronDown className={cn("h-4 w-4 transition-transform", more && "rotate-180")} /></span>

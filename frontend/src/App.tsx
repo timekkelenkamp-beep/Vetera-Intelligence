@@ -13,7 +13,6 @@ import MarketInsight from "./pages/MarketInsight";
 import PriceCheck from "./pages/PriceCheck";
 import SalesCoach from "./pages/SalesCoach";
 import Practice from "./pages/Practice";
-import FollowUps from "./pages/FollowUps";
 import Progress from "./pages/Progress";
 import Worklist from "./pages/Worklist";
 import ClientSheet from "./pages/ClientSheet";
@@ -113,7 +112,6 @@ export default function App() {
               <Route path="/prijscheck" element={<PriceCheck />} />
               <Route path="/gesprek" element={<SalesCoach />} />
               <Route path="/oefenen" element={<Practice />} />
-              <Route path="/opvolgen" element={<FollowUps />} />
               <Route path="/voortgang" element={<Progress />} />
               <Route path="/werklijst" element={<Worklist />} />
               <Route path="/beoordelen" element={<Review />} />

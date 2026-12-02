@@ -4,7 +4,8 @@ import { MessagesSquare, GraduationCap, Trophy, Lightbulb, ArrowRight, Lock } fr
 import { api } from "@/lib/api";
 import { useMyName } from "@/lib/role";
 import { Card, Loading, Notice, PageHeader } from "@/components/ui/primitives";
-import { NameInput } from "./FollowUps";
+import * as React from "react";
+import { Button } from "@/components/ui/primitives";
 
 function Tile({ icon, color, label, value, hint }: { icon: React.ReactNode; color: string; label: string; value: React.ReactNode; hint?: string }) {
   return (
@@ -53,6 +54,7 @@ export default function Progress() {
               <ul className="space-y-1.5 text-[13.5px]">
                 <li className="flex justify-between"><span>Bezwaarantwoorden voorgesteld</span><span className="tabular">{data.scripts.proposed} · {data.scripts.approved} vastgezet</span></li>
                 <li className="flex justify-between"><span>Gaten gevonden (met citaat)</span><span className="tabular">{data.gaps.proposed} · {data.gaps.approved} goedgekeurd</span></li>
+                <li className="flex justify-between"><span>Klant herkennen (koopstijl en situatie)</span><span className="tabular">{data.quiz.stijl?.rounds ? `beste ${data.quiz.stijl.best}%` : "–"}</span></li>
                 <li className="flex justify-between"><span>Quiz ‘Ken je concurrent’</span><span className="tabular">{data.quiz.quiz.rounds ? `beste ${data.quiz.quiz.best}%` : "–"}</span></li>
               </ul>
             </Card>
@@ -60,6 +62,16 @@ export default function Progress() {
           <p className="flex items-center gap-1.5 text-[12px] text-ink-muted"><Lock className="h-3.5 w-3.5" /> {data.note} Andere naam? <button className="font-semibold text-accent hover:underline" onClick={() => setName("")}>Wijzigen</button></p>
         </div>
       )}
+    </div>
+  );
+}
+
+function NameInput({ onSave }: { onSave: (n: string) => void }) {
+  const [v, setV] = React.useState("");
+  return (
+    <div className="mt-2 flex gap-2">
+      <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Enter" && v.trim() && onSave(v)} placeholder="Je voornaam" aria-label="Je voornaam" className="h-9 w-[200px] rounded-[10px] border-0 bg-white px-3 text-[13px] ring-1 ring-line" />
+      <Button size="sm" variant="primary" disabled={!v.trim()} onClick={() => onSave(v)}>Opslaan</Button>
     </div>
   );
 }

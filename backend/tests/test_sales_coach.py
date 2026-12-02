@@ -53,7 +53,6 @@ def test_price_scenarios_cheat_closing(client):
     client.post("/api/findings", json={"product_id": cp["id"], "feature_id": feats["er_standaard"], "status": "voorwaardelijk", "value_text": "€ 250 per schade"})
     p = client.get(f"/api/sales/price/{comp['id']}").json()
     assert p["deductible"]["vetera"] == 150 and p["deductible"]["other"] == 250
-    assert p["offers"]["other"] is None                       # niets geschat
     assert any(s["feature"] == "Diefstal" for s in p["strengths"])
     sc = client.get(f"/api/sales/scenarios/{comp['id']}").json()
     keys = [s["key"] for s in sc["scenarios"]]

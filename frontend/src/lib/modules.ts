@@ -1,7 +1,7 @@
-import { LayoutGrid, Building2, Columns3, Calculator, Radar, Lightbulb, FileBarChart, FolderOpen, Settings, Compass, Rocket, Search, Gauge, BadgeCheck, MessageSquareWarning, Trophy, ListChecks, PieChart, Euro, MessagesSquare, GraduationCap, PhoneCall, TrendingUp, ClipboardList, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Building2, Columns3, Calculator, Radar, Lightbulb, FileBarChart, FolderOpen, Settings, Compass, Rocket, Search, Gauge, BadgeCheck, MessageSquareWarning, Trophy, ListChecks, PieChart, Euro, MessagesSquare, GraduationCap, TrendingUp, ClipboardList, type LucideIcon } from "lucide-react";
 
 // Elk onderdeel heeft een eigen, heldere kleur.
-export type ModuleKey = "overzicht" | "dashboard" | "concurrenten" | "voorwaarden" | "advies" | "premielab" | "marktmonitor" | "verbeterradar" | "rapportages" | "bronnen" | "instellingen" | "startpakket" | "onderzoek" | "vetera" | "ontbreekt" | "quiz" | "beoordelen" | "marktinzicht" | "prijscheck" | "gesprek" | "oefenen" | "opvolgen" | "voortgang" | "werklijst";
+export type ModuleKey = "overzicht" | "dashboard" | "concurrenten" | "voorwaarden" | "advies" | "premielab" | "marktmonitor" | "verbeterradar" | "rapportages" | "bronnen" | "instellingen" | "startpakket" | "onderzoek" | "vetera" | "ontbreekt" | "quiz" | "beoordelen" | "marktinzicht" | "prijscheck" | "gesprek" | "oefenen" | "voortgang" | "werklijst";
 export const MODULES: Record<ModuleKey, { label: string; to: string; icon: LucideIcon; color: string; end?: boolean; hint?: string }> = {
   overzicht: { label: "Overzicht", to: "/", icon: LayoutGrid, color: "#00a383", end: true, hint: "Gesprekshulp of marktbeeld" },
   gesprek: { label: "Gesprekscoach", to: "/gesprek", icon: MessagesSquare, color: "#7b5cf0", hint: "Vragen, bezwaren, afsluiten" },
@@ -23,13 +23,12 @@ export const MODULES: Record<ModuleKey, { label: string; to: string; icon: Lucid
   prijscheck: { label: "Prijscheck", to: "/prijscheck", icon: Euro, color: "#f2994a", hint: "Halfjaarlijks naast de dekking" },
   oefenen: { label: "Oefenen", to: "/oefenen", icon: GraduationCap, color: "#e8476a", hint: "Bezwarenquiz en rollenspel" },
   quiz: { label: "Quiz", to: "/quiz", icon: Trophy, color: "#e0a800", hint: "Ken je concurrent" },
-  opvolgen: { label: "Opvolgen", to: "/opvolgen", icon: PhoneCall, color: "#00866f", hint: "Terugbellen zonder klantgegevens" },
   voortgang: { label: "Mijn voortgang", to: "/voortgang", icon: TrendingUp, color: "#2a78d6", hint: "Alleen voor jezelf" },
   werklijst: { label: "Werklijst", to: "/werklijst", icon: ClipboardList, color: "#e8544e", hint: "Wat moet er nog gebeuren?" },
   instellingen: { label: "Instellingen", to: "/instellingen", icon: Settings, color: "#8e8e93" },
 };
 export const NAV_MAIN: ModuleKey[] = ["overzicht", "werklijst", "gesprek", "voorwaarden", "concurrenten", "premielab"];
-export const NAV_MORE: ModuleKey[] = ["marktinzicht", "opvolgen", "voortgang", "vetera", "beoordelen", "prijscheck", "ontbreekt", "oefenen", "quiz", "marktmonitor", "verbeterradar", "advies", "rapportages", "onderzoek", "bronnen", "dashboard", "startpakket", "instellingen"];
+export const NAV_MORE: ModuleKey[] = ["marktinzicht", "voortgang", "vetera", "beoordelen", "prijscheck", "ontbreekt", "oefenen", "quiz", "marktmonitor", "verbeterradar", "advies", "rapportages", "onderzoek", "bronnen", "dashboard", "startpakket", "instellingen"];
 export const NAV_ORDER: ModuleKey[] = [...NAV_MAIN, ...NAV_MORE];
 
 export function tileStyle(color: string) {
@@ -40,7 +39,7 @@ export function tileStyle(color: string) {
 export const AI_ONLY: ModuleKey[] = ["onderzoek"];
 
 /** Menu van de adviseur: kort, zonder 'Meer'. Overzicht ís de gesprekscoach. */
-export const NAV_ADVISOR: ModuleKey[] = ["overzicht", "opvolgen", "voorwaarden", "concurrenten", "oefenen", "quiz", "ontbreekt", "voortgang"];
+export const NAV_ADVISOR: ModuleKey[] = ["overzicht", "voorwaarden", "concurrenten", "oefenen", "quiz", "ontbreekt", "voortgang"];
 
 /** Korte uitleg per scherm (het ‘?’ naast de titel). */
 export const MODULE_HELP: Partial<Record<ModuleKey, string>> = {
@@ -48,7 +47,6 @@ export const MODULE_HELP: Partial<Record<ModuleKey, string>> = {
   gesprek: "Opening → Ontdekken → Vergelijken → Bezwaren → Afsluiten. Sneltoetsen: 1–5 fasen, B bezwaren, / ‘De klant zegt’.",
   voorwaarden: "Vetera naast de markt, per kenmerk. Klik op een cel voor de bron en het citaat.",
   concurrenten: "Alle aanbieders met hun producten, documenten en tijdlijn.",
-  opvolgen: "Terugbelafspraken met alleen een eigen referentie (bijv. offertenummer). Geen naam, telefoon of e-mail van de klant.",
   voortgang: "Jouw eigen gesprekken, oefenscores en bijdragen. Alleen voor jezelf; er is geen ranglijst.",
   werklijst: "Alles wat nog aandacht vraagt, belangrijkste eerst. Klik op een regel om er direct mee aan de slag te gaan.",
   oefenen: "Oefen bezwaren met echte vergelijkingsdata. Het rollenspel met AI staat alleen in de teamleiderrol aan.",

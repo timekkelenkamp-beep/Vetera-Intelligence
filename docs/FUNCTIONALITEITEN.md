@@ -184,9 +184,9 @@ schuld, vandalisme, transport, rechtsbijstand, verzamelpolis, stalling). Antwoor
 Overzicht per aanbieder en kenmerk. Klik op een leeg vakje: de gratis passagezoeker toont kandidaatpassages uit de
 opgeslagen documenten; jij kiest, kort het citaat zo nodig in en legt vast. Bovenaan staan meldingen van adviseurs.
 
-## Gesprekskaart: ‘Klopt niet?’ en offertes
-Bij elk punt kan de adviseur melden dat het niet klopt (komt bij Wat ontbreekt). Noemt een klant een premie van de
-concurrent, dan legt de adviseur bedrag, periode en bouwjaar vast (zonder klantgegevens, als niet-publieke offerte).
+## Gesprekskaart: ‘Klopt niet?’
+Bij elk punt kan de adviseur melden dat het niet klopt (komt bij Wat ontbreekt). Offertes en klantgegevens worden
+bewust nergens in deze tool vastgelegd (het vastleggen van offertes is verwijderd).
 
 ## Kenmerken opgeschoond
 13 overlappende of (bijna) nooit gepubliceerde kenmerken staan op inactief (migratie 0009); er blijven 29 over.
@@ -204,8 +204,6 @@ voertuigleeftijd is nu een kernkenmerk.
 ## Teamleider: verkoopargumenten, prijsbeeld, wijzigingen, quiz
 - **Verkoopargumenten**: kant-en-klare zinnen waar Vetera bij minstens twee Nederlandse concurrenten aantoonbaar
   ruimer is, met kopieerknop.
-- **Prijsbeeld uit offertes**: mediaan, laagste en hoogste jaarpremie per aanbieder en dekking uit offertes die
-  adviseurs vastleggen.
 - **Mogelijk gewijzigde voorwaarden**: haalt de broncontrole een nieuwe documentversie op, dan controleert de app
   of de citaten van de actuele bevindingen er nog letterlijk in staan. Zo niet: melding ‘Mogelijk gewijzigd:
   {aanbieder} – {kenmerk}’. De bevinding zelf wordt nooit automatisch aangepast.
@@ -288,7 +286,7 @@ Het salesgesprek in vijf stappen. Kies eerst bij welke verzekeraar de klant nu z
   ruimer is staan bovenaan (‘kans’); waar de concurrent ruimer is staat ‘let op’. Je klikt het antwoord aan: de coach
   kiest dan zelf het klanttype, en wat niet speelt, valt weg als argument.
 - **3. Vergelijken**: wat je vertelt (sterk voor déze klant) en wat je eerlijk benoemt, met bronnen. Daaronder:
-  - **Prijsbezwaar omrekenen**: jaarpremies invullen (of mediaan uit vastgelegde offertes) → verschil per maand en
+  - **Prijsbezwaar omrekenen**: jaarpremies invullen (alleen voor de berekening; niets wordt opgeslagen) → verschil per maand en
     week, wat het eigen risico bij één schade scheelt, en wat de klant voor het verschil krijgt. Er wordt niets geschat.
   - **Schadeverhalen**: herkenbare voorbeelden (diefstal uit de carport, motor loopt vast, total loss, clubdag op het
     circuit …) met per onderdeel hoe Vetera en de concurrent het regelen. Altijd gelabeld als voorbeeld.
@@ -331,9 +329,9 @@ In de rol **Adviseur** staat alle AI uit, om tokens te sparen:
 De rol wordt per browser gekozen; de harde grens op de kosten blijft het maandbudget en de limiet per verzoek in
 Instellingen.
 
-## Eén gespreksscherm, vraagtechniek en opvolgen (adviseur)
-- **Startpagina = gesprekscoach.** Logo's om de verzekeraar van de klant te kiezen (letters typen = zoeken, Enter = openen).
-  ‘Past deze klant?’ staat ernaast. ‘Volledige vergelijking’ bij Vergelijken toont de oude gesprekshulp (met offerte vastleggen).
+## Eén gespreksscherm en vraagtechniek (adviseur)
+- **Startpagina = gesprekscoach.** Begint met ‘Waarvoor belt de klant?’ (zie *Het gesprek leiden*). ‘Past deze klant?’ staat
+  ernaast. ‘Volledige vergelijking’ bij Vergelijken toont de gesprekskaart van de gekozen concurrent.
 - **Vraagtechniek (SPIN + LSD).** Per vraag: open situatievraag, doorvraag, implicatievraag (wat als het misgaat?) en nutvraag
   (hoe belangrijk is een oplossing?). De implicatie- en nutvraag verschijnen zodra het antwoord voor de klant telt.
   ‘Kernvragen voor dit gesprek’ zijn de vragen waar het verschil met de concurrent zit; de rest staat per blok (Gebruik, Het voertuig,
@@ -341,8 +339,6 @@ Instellingen.
   situatie van de klant en bevatten geen beweringen over verzekeraars (getest).
 - **Sneltoetsen:** 1–5 stappen, B bezwaren, / ‘De klant zegt’.
 - **Telefoonstand:** opent de coach in een smal venster zonder menu (`/gesprek?…&tel=1`).
-- **Opvolgen:** terugbelafspraken met alleen een eigen referentie (moet cijfers bevatten; namen, adressen, telefoonnummers en
-  e-mailadressen worden geweigerd), datum, concurrent en bezwaar. ‘Vandaag terugbellen: N’ in de coach en het menu.
 - **Klantvergelijking (A4):** bijlage bij de vervolgmail in klanttaal; alleen punten met een door een mens vastgezette of
   gecontroleerde bron, of een letterlijk geverifieerd citaat, aan beide kanten; eerlijk waar de ander ruimer is.
 - **Mijn voortgang:** eigen gesprekken, afloop, oefenscores en bijdragen; geen ranglijst.
@@ -358,3 +354,48 @@ Instellingen.
   `/startpack/analyze`) zonder header `X-AI-Code`. Opgeslagen als gezouten PBKDF2-hash; wijzigen/verwijderen vraagt de oude
   code en wordt gelogd. De lokale gesprekskaart (`use_ai: false`) blijft werken.
 - **Snelheid gemeten** op echte data (19 concurrenten): alle gespreks- en teamleider-endpoints 5–175 ms; geen extra cache nodig.
+
+## Het gesprek leiden: situatie, koopstijl, top 3 en bezwaren vóór zijn
+- **Geen klant- of offertegegevens.** Opvolgen (terugbellijst) en het vastleggen van offertes zijn verwijderd (migratie 0015
+  verwijdert de tabel `followups`). Er is geen veld meer voor de naam van de klant; in de vervolgmail blijft `{naam}` staan en
+  vult de adviseur die pas in het mailprogramma in. Vastgelegd wordt alleen: situatie, koopstijl, concurrent (of geen),
+  bezwaar, argument en afloop. Bestaande premie-observaties van het type ‘handmatige offerte’ zijn niet verwijderd; het
+  Premielab (rekenprofielen van de teamleider) blijft bestaan.
+- **Situatie eerst** (`services/conversation.py`, `SITUATIONS`): net gekocht / nog geen verzekering, verzekerd elders,
+  Vetera-klant wil weg (behoud), tweede voertuig of wijziging, premievraag/indexatie, na schade of afwijzing, geërfd of
+  gevoelig, terugbellen na ‘ik denk erover na’, via club/dealer, oriëntatie, ontevreden klant/klacht. Per situatie: doel,
+  opening met agenda (‘Mag ik eerst een paar vragen stellen… Is dat goed?’), kernvragen, te voorkomen bezwaren,
+  proefafsluiting, afsluitvragen en ‘niet doen’. Toets 1–9 kiest een situatie; of typ hoe de klant begint (‘net gekocht’,
+  ‘geërfd’) en de coach herkent de situatie.
+- **Zonder concurrent = vergelijken met de markt.** Is er (nog) geen verzekeraar, dan vergelijkt elke stap met wat de meeste
+  Nederlandse aanbieders doen (alleen kenmerken die bij minstens 3 aanbieders bekend zijn; ‘meestal’ alleen bij ≥ 50%,
+  anders ‘het vaakst’). De huidige verzekeraar is een optionele keuze in het gesprek. In de API: provider-id 0.
+- **Situatieprofiel in lagen:** het voertuig, het gebruik, stalling en risico, ervaring, wensen, het besluit. Nieuwe vragen:
+  aankoop, staat (rijklaar/restauratie), schadeverleden, ervaring met de verzekeraar, wat zou teleurstellen, wie beslist,
+  wanneer, looptijd/opzegging, hoe kiest u. Vragen die niet bij de situatie passen, vallen weg. Een voortgangsbalk en de
+  rode draad tonen wat bekend is en wat je nog moet vragen. De samenvatting gebruikt alle lagen en de top 3.
+- **Top 3 van de klant:** premie, waarde bij total loss, pechhulp, vrij rijden, schade aan eigen voertuig, diefstal/stalling,
+  evenementen, alles op één polis, persoonlijk contact. Met de waarom-ladder (hooguit twee keer ‘waarom’) en de prijsladder
+  (‘per maand of bij schade?’). De top 3 bepaalt de volgorde in Vergelijken, de afsluiting (‘U zei dat … het belangrijkst
+  is’), de klantvergelijking en de vervolgmail.
+- **Bezwaren vóór zijn:** per bezwaar (prijs, nadenken, gedoe, vertrouwen, club, al jaren klant, dekking) een vraag die je
+  vroeg stelt; ‘Voorkom later …: vraag nu …’ per fase, gerangschikt naar wat het team het vaakst hoort, aangevuld met signalen
+  uit de antwoorden en uit ‘De klant zegt…’ (bijv. ‘partner’ → beslisvraag). Eerlijke punten die voor de top 3 tellen, noem je
+  zelf vroeg (verwachtingen managen).
+- **Koopstijl en klant:** analyticus, prijsjager, liefhebber/verteller, haastige beslisser, twijfelaar, kenner/clubman, trouwe
+  klant elders; elk met signaal, aanpak, voorbeeldzin en ‘niet doen’. Klantprofielen: jonge liefhebber, restaurateur, motor,
+  brommer/Solex, ervaren eigenaar, import/zeldzaam. Herkende signalen stellen de koopstijl automatisch voor.
+- **Rode draad** (zijpaneel): top 3, voortgang per laag met de eerstvolgende vraag, bezwaren om vóór te zijn (afvinken),
+  signalen, eerlijke punten en de proefafsluiting.
+- **Vangrails per situatie:** gevoelige situaties (schade, erfenis, klacht) krijgen geen afsluitdruk en een strengere toetscontrole
+  (‘vandaag’, ‘korting’, ‘aanbieding’ worden gemeld); bij behoud geen oordeel over de keuze van de klant; acceptatie nooit beloven
+  (‘dat check ik’). Een klacht is geen verkoopgesprek.
+- **Gespreksplan** (knop ‘Gespreksplan’, `/spiek/:id?s=…`, id 0 = markt): opening, agenda, bezwaren vóór zijn, top 3, aanpak per
+  koopstijl, afsluiten en ‘niet doen’ op één A4, boven de spiekbrief.
+- **Leren wat werkt:** `Mention.situation` en `Mention.style`; Marktinzicht → Bezwaren toont per situatie en per koopstijl hoe
+  vaak de klant koos en het vaakst gehoorde bezwaar. Bezwaarantwoorden kunnen voor één situatie worden vastgezet.
+- **Oefenen:** nieuwe quiz ‘Klant herkennen’ (koopstijl en doel per situatie, zonder AI). Het AI-rollenspel (alleen teamleider)
+  speelt een klant in een gekozen situatie en koopstijl en beoordeelt in de feedback ook de valkuilen van die situatie.
+- **Tests:** `tests/test_conversation.py` (catalogus, lagen per situatie, marktmodus voor alle routes, plan, signalen,
+  samenvatting, terugverwijzen naar de top 3, vastleggen zonder concurrent, scripts per situatie, gevoelige toetscontrole,
+  stijlquiz) en de e2e-test van de coach.

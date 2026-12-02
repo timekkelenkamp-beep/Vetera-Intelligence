@@ -124,6 +124,8 @@ def loss_analysis(db: Session, days: int = 365, vehicle: str = "auto") -> dict:
     ref = _vetera_product(db, vehicle)
     per: dict[int, dict] = {}
     for m in lost:
+        if m.provider_id is None:
+            continue
         r = per.setdefault(m.provider_id, {"count": 0, "reasons": Counter()})
         r["count"] += 1
         r["reasons"][m.reason or "onbekend"] += 1

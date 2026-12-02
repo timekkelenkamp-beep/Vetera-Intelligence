@@ -170,19 +170,33 @@ test("gesprekscoach (alle fasen), oefenen en bezwaren-tab tonen zonder fouten", 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/gesprek");
-  await expect(page.getByRole("heading", { name: /Welke verzekeraar heeft de klant nu/ })).toBeVisible();
-  await page.getByRole("button", { name: "de ontdekvragen" }).click();
-  await expect(page.getByText(/Hoeveel kilometer rijdt u/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Waarvoor belt de klant?" })).toBeVisible();     // situatie eerst
+  await page.getByRole("button", { name: /Net gekocht \/ nog geen verzekering/ }).click();
+  await expect(page.getByRole("heading", { name: "Nieuw voertuig" })).toBeVisible();
+  await expect(page.getByText(/Gefeliciteerd met uw aankoop/)).toBeVisible();                     // opening met agenda
+  await expect(page.getByText("Rode draad")).toBeVisible();
+  await page.getByRole("button", { name: /Ontdekken/ }).click();
+  await page.getByRole("button", { name: "Hulp bij pech" }).click();                              // top 3
+  await expect(page.getByText(/Waarom is dat voor u belangrijk/).first()).toBeVisible();          // waarom-ladder
+  await expect(page.getByText(/Voorkom later/).first()).toBeVisible();
+  await expect(page.getByText(/Hoeveel kilometer rijdt u/).first()).toBeVisible();
   await expect(page.getByText(/Vertelt u eens: hoe ziet een rijseizoen/)).toBeVisible();     // open vraag eerst
   await page.getByRole("button", { name: "Meer dan 7.500" }).click();
   await expect(page.getByText(/laat hem de waarde zelf benoemen/)).toBeVisible();             // implicatie + nut
-  await expect(page.getByText("“Als ik het goed begrijp: u rijdt meer dan 7.500 km per jaar. Klopt dat?”")).toBeVisible();
+  await expect(page.getByText("“Als ik het goed begrijp: u rijdt meer dan 7.500 km per jaar en voor u telt vooral hulp bij pech. Klopt dat?”")).toBeVisible();
   await page.getByRole("button", { name: "Zo stel je goede vragen" }).click();
   await expect(page.getByText(/LSD: Luisteren, Samenvatten, Doorvragen/)).toBeVisible();
+  await page.getByLabel("De klant zegt").fill("Ik moet het nog met mijn vrouw overleggen");
+  await page.getByLabel("De klant zegt").press("Enter");
+  await expect(page.getByText(/Iemand beslist mee/)).toBeVisible();                              // signaal → rode draad
+  await expect(page.getByLabel("Naam klant")).toHaveCount(0);                                    // nooit klantgegevens
   await page.goto("/oefenen");
   await expect(page.getByRole("heading", { name: "Oefenen" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Rollenspel (AI)" })).toHaveCount(0);   // adviseur: geen AI
+  await page.getByRole("tab", { name: "Klant herkennen" }).click();
+  await expect(page.getByText(/Welke reactie past het best|Wat is het doel van dit gesprek/)).toBeVisible();
   await page.goto("/marktinzicht?tab=bezwaren");
+  await expect(page.getByText("Per gesprekssituatie")).toBeVisible();
   await expect(page.getByText("Het is goedkoper")).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -197,7 +211,8 @@ test("adviseur ziet geen AI en kan niets versturen; teamleider wel", async ({ pa
   await expect(page.getByText("AI: alleen teamleider").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Meer" })).toHaveCount(0);                    // kort adviseursmenu
   await expect(page.getByRole("link", { name: /Onderzoek \(AI\)/ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Opvolgen" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Opvolgen" })).toHaveCount(0);                // geen klantgegevens in de tool
+  await expect(page.getByRole("link", { name: "Oefenen" })).toBeVisible();
   await page.goto("/concurrenten");
   await expect(page.getByRole("button", { name: "Ontdekken met AI" })).toHaveCount(0);
   await page.goto("/oefenen");
@@ -227,22 +242,11 @@ test("rondleiding bij eerste gebruik, voornaam en uitleg-knop", async ({ browser
   await ctx.close();
 });
 
-test("opvolgen zonder klantgegevens, voortgang, werklijst en teamleidercode", async ({ page }) => {
+test("voortgang, werklijst en teamleidercode", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("vi-name", "Sanne"));
-  await page.goto("/opvolgen");
-  await page.getByLabel("Referentie").fill("Jan Jansen");
-  await page.getByRole("button", { name: "Toevoegen" }).click();
-  await expect(page.getByText(/geen naam, adres, telefoon of e-mail/)).toBeVisible();      // geweigerd
-  await page.getByLabel("Referentie").fill("OFF-2026-7");
-  await page.getByLabel("Terugbeldatum").fill(new Date().toISOString().slice(0, 10));
-  await page.getByRole("button", { name: "Toevoegen" }).click();
-  await expect(page.getByText("OFF-2026-7")).toBeVisible();
-  await expect(page.getByText("Vandaag terugbellen: 1")).toBeVisible();
-  await page.goto("/");
-  await expect(page.getByText(/Vandaag terugbellen: 1/)).toBeVisible();                     // banner in de coach
   await page.goto("/voortgang");
   await expect(page.getByText(/geen ranglijst/).first()).toBeVisible();
   await asTeamleader(page);

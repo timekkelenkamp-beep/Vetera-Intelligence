@@ -316,7 +316,8 @@ def teamlead(db: Session, level: str | None = None, days: int = 90, segment: str
             "actions": actions[:4]}
 
 
-# ---------------------------------------------------------------- wat ontbreekt, suggesties, feedback, offertes
+# ---------------------------------------------------------------- wat ontbreekt, suggesties, feedback
+# (Offertes en klantgegevens worden bewust nooit in deze tool vastgelegd.)
 def gaps(db: Session, vehicle: str | None = "auto", segment: str = "oldtimer", foreign: bool = False) -> dict:
     """Per aanbieder en kenmerk: bekend of nog onbekend (voor de teamleider)."""
     feats = db.scalars(select(Feature).where(Feature.active.is_(True)).order_by(Feature.sort_order)).all()
@@ -378,43 +379,6 @@ def feedback(db: Session, provider_id: int, feature: str, note: str | None, find
     audit(db, "provider", prov.id, "feedback_adviseur", {"kenmerk": feature, "bevinding": finding_id})
     db.commit()
     return {"id": n.id}
-
-
-def offer(db: Session, data: dict) -> dict:
-    """Premie die een klant noemt van een concurrent (offerte), zonder persoonsgegevens."""
-    from datetime import date
-    from ..models import PremiumObservation
-    from .premiums import annualize
-    prov = db.get(Provider, int(data.get("provider_id") or 0))
-    if not prov:
-        raise ValueError("Aanbieder niet gevonden.")
-    try:
-        amount = float(str(data.get("amount")).replace(",", "."))
-    except (TypeError, ValueError):
-        raise ValueError("Vul een geldig bedrag in.")
-    if amount <= 0 or amount > 100000:
-        raise ValueError("Vul een geldig bedrag in.")
-    period = data.get("period") if data.get("period") in ("jaar", "half_jaar", "kwartaal", "maand") else "jaar"
-    level = data.get("level") if data.get("level") in COVERAGE_LEVELS else None
-    vehicle = data.get("vehicle") if data.get("vehicle") in ("auto", "motor", "bromfiets") else None
-    prod = _main_product(db, prov, vehicle, "oldtimer")
-    def num(k):
-        try:
-            return float(data[k]) if data.get(k) not in (None, "") else None
-        except (TypeError, ValueError):
-            return None
-    o = PremiumObservation(provider_id=prov.id, product_id=prod.id if prod else None, amount=amount, period=period,
-                           annual_premium=annualize(amount, period), coverage_variant=COVERAGE_LEVELS.get(level) if level else None,
-                           vehicle_category=vehicle, build_year=int(num("build_year")) if num("build_year") else None,
-                           insured_value=num("insured_value"), observation_type="handmatige_offerte", reliability="laag",
-                           is_actual_quote=True, visibility="niet_publiek", reference_date=date.today(), calculated_at=date.today(),
-                           source_description="Offerte die een klant in een gesprek noemde (vastgelegd door adviseur, zonder klantgegevens).",
-                           notes=(data.get("note") or "")[:500] or None)
-    db.add(o)
-    db.flush()
-    audit(db, "premium", o.id, "klantofferte_vastgelegd", {"aanbieder": prov.name, "bedrag": amount})
-    db.commit()
-    return {"id": o.id, "annual_premium": o.annual_premium}
 
 
 # ---------------------------------------------------------------- past deze klant?
@@ -553,25 +517,6 @@ def arguments(db: Session, vehicle: str | None = "auto", level: str | None = Non
     return out
 
 
-def offer_stats(db: Session, vehicle: str | None = None) -> list[dict]:
-    """Premies uit offertes van klanten, per aanbieder en dekking (mediaan per jaar)."""
-    from statistics import median
-    from ..models import PremiumObservation
-    q = select(PremiumObservation).where(PremiumObservation.is_actual_quote.is_(True), PremiumObservation.annual_premium.is_not(None))
-    if vehicle:
-        q = q.where(PremiumObservation.vehicle_category.in_([vehicle, None]))
-    groups: dict[tuple, list] = {}
-    names = {p.id: p.name for p in db.scalars(select(Provider))}
-    for o in db.scalars(q):
-        groups.setdefault((o.provider_id, o.coverage_variant or "onbekende dekking"), []).append(o)
-    out = [{"provider_id": pid, "provider": names.get(pid, "?"), "coverage": cov, "count": len(os_),
-            "median": round(median(x.annual_premium for x in os_), 2),
-            "min": min(x.annual_premium for x in os_), "max": max(x.annual_premium for x in os_)}
-           for (pid, cov), os_ in groups.items()]
-    out.sort(key=lambda r: (r["coverage"], r["median"]))
-    return out
-
-
 # ---------------------------------------------------------------- quiz 'Ken je concurrent'
 def _distinct(a: tuple[str, str], b: tuple[str, str]) -> bool:
     """(waarde, status): pas echt een ander antwoord bij andere getallen, of bij een andere status zonder getallen.
@@ -647,7 +592,7 @@ def quiz_save(db: Session, name: str, score: int, total: int, kind: str = "quiz"
     name = (name or "").strip()[:60]
     if not name or total <= 0 or not 0 <= score <= total:
         raise ValueError("Naam, score en aantal vragen zijn verplicht")
-    r = QuizResult(name=name, score=score, total=total, kind=kind if kind in ("quiz", "bezwaren") else "quiz")
+    r = QuizResult(name=name, score=score, total=total, kind=kind if kind in ("quiz", "bezwaren", "stijl") else "quiz")
     db.add(r)
     db.commit()
     return {"id": r.id, "name": r.name, "score": r.score, "total": r.total}

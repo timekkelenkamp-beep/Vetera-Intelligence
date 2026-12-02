@@ -132,15 +132,6 @@ def feedback_(data: dict, db: Session = Depends(get_db)):
         raise HTTPException(404, str(e))
 
 
-@router.post("/offers")
-def offer_(data: dict, db: Session = Depends(get_db)):
-    from ..services import roles
-    try:
-        return roles.offer(db, data)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-
-
 @router.get("/fit")
 def fit_(vehicle: str = "auto", build_year: int | None = None, km: int | None = None, daily: bool = False,
          driver_age: int | None = None, level: str | None = None, db: Session = Depends(get_db)):
@@ -158,12 +149,6 @@ def answer_(q: str, db: Session = Depends(get_db)):
 def arguments_(vehicle: str | None = "auto", level: str | None = None, db: Session = Depends(get_db)):
     from ..services import roles
     return roles.arguments(db, vehicle or None, level)
-
-
-@router.get("/offers")
-def offers_(vehicle: str | None = None, db: Session = Depends(get_db)):
-    from ..services import roles
-    return roles.offer_stats(db, vehicle or None)
 
 
 @router.get("/quiz")
