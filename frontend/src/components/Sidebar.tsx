@@ -5,7 +5,8 @@ import { motion } from "motion/react";
 import { ChevronDown, LogOut } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { MODULES, NAV_MAIN, NAV_MORE, tileStyle, type ModuleKey } from "@/lib/modules";
+import { AI_ONLY, MODULES, NAV_MAIN, NAV_MORE, tileStyle, type ModuleKey } from "@/lib/modules";
+import { useAiAllowed } from "@/lib/role";
 
 function Item({ k, count }: { k: ModuleKey; count?: number }) {
   const n = MODULES[k];
@@ -28,6 +29,8 @@ function Item({ k, count }: { k: ModuleKey; count?: number }) {
 
 export function Sidebar({ cloud }: { cloud?: boolean }) {
   const loc = useLocation();
+  const ai = useAiAllowed();
+  const moreItems = NAV_MORE.filter((k) => ai || !AI_ONLY.includes(k));
   const notes = useQuery({ queryKey: ["notif-count"], queryFn: () => api.get<any[]>("/notifications", { status: "nieuw" }), refetchInterval: 60_000 });
   const count = notes.data?.length || 0;
   const inMore = NAV_MORE.some((k) => MODULES[k].to !== "/" && loc.pathname.startsWith(MODULES[k].to));
@@ -51,7 +54,7 @@ export function Sidebar({ cloud }: { cloud?: boolean }) {
           <span className="flex-1">Meer</span>
           {!more && count > 0 && <span className="rounded-full bg-[#e8544e] px-1.5 text-[10.5px] font-bold leading-[17px] text-white">{count}</span>}
         </button>
-        {more && <div className="space-y-1 pb-3">{NAV_MORE.map((k) => <Item key={k} k={k} count={k === "marktmonitor" ? count : undefined} />)}</div>}
+        {more && <div className="space-y-1 pb-3">{moreItems.map((k) => <Item key={k} k={k} count={k === "marktmonitor" ? count : undefined} />)}</div>}
       </nav>
       {cloud ? (
         <div className="flex items-center justify-between border-t border-line px-5 py-3.5 text-[11px] text-ink-faint">

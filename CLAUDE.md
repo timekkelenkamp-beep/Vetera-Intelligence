@@ -55,6 +55,9 @@ de backend op http://127.0.0.1:3000.
   analysis (matrix, scores, lokale verkoopargumenten/radar), ai_client + ai_tasks (Claude, structured outputs,
   bronvalidatie), monitor, logos, quality, reports.
 - `frontend/src/components/AiAction.tsx`: twee-staps AI (preview → bevestigen). Gebruik dit voor elke nieuwe AI-actie.
+  AI alleen in de teamleiderrol: `useAiAction` geeft `allowed`; toon de knop als `x.allowed ? <Button…/> : <AiOff />`.
+  `lib/api.ts` (`aiBlocked`) weigert `/ai/*` en `/startpack/analyze` vanuit de adviseursrol; AI-only menu-items in
+  `modules.AI_ONLY`.
 - Donkere modus: `lib/theme.ts` + `html.dark` in `index.css` (tokens als CSS-variabelen; lichte vlakken via
   `var(--mix-base)` i.p.v. `white` in color-mix).
 - Kleuren grafieken: `frontend/src/lib/chart.ts` (gevalideerd palet; kleur volgt entiteit).

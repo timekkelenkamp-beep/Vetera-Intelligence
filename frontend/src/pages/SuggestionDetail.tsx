@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { cn, date } from "@/lib/utils";
 import { SUGGESTION_CATEGORIES, SUGGESTION_STATUS } from "@/lib/labels";
-import { useAiAction } from "@/components/AiAction";
+import { useAiAction, AiOff } from "@/components/AiAction";
 import { SourceRef } from "@/components/common";
 import { SuggestionBadges } from "./Radar";
 import { Dialog } from "@/components/ui/overlay";
@@ -83,7 +83,7 @@ export default function SuggestionDetail() {
             <div className="flex items-center gap-2 text-[14px] font-semibold"><Microscope className="h-4 w-4 text-accent" /> Onderzoek verder</div>
             <p className="mt-1.5 text-[12.5px] text-ink-muted">Stel een verdiepend dossier op: achtergrond, concurrentieanalyse, marktcijfers (alleen met bron), doelgroep, aanpassingen, kansen, risico's, open vragen en vervolgstappen.</p>
             <div className="mt-3"><Switch checked={web} onCheckedChange={setWeb} label="Webonderzoek toestaan" /></div>
-            <Button className="mt-3 w-full" variant="primary" loading={deep.busy} onClick={() => deep.start({ suggestion_id: s.id, web })}>Onderzoek verder</Button>
+            {deep.allowed ? <Button className="mt-3 w-full" variant="primary" loading={deep.busy} onClick={() => deep.start({ suggestion_id: s.id, web })}>Onderzoek verder</Button> : <AiOff />}
           </Card>
           <Card>
             <CardHeader title="Onderbouwing en bronnen" />

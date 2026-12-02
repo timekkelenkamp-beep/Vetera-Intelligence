@@ -320,3 +320,13 @@ bezwaren met antwoord (of het vastgezette antwoord) en een schadeverhaal.
 ## Teamleider: Marktinzicht → Bezwaren
 Per bezwaar hoe vaak het gebruikt is en hoe vaak de klant daarna bleef of koos. Voorstellen van adviseurs vastzetten of
 afwijzen, of zelf een antwoord vastzetten (de tooncontrole weigert garanties en absolute claims).
+
+## AI alleen voor de teamleider
+In de rol **Adviseur** staat alle AI uit, om tokens te sparen:
+- AI-knoppen zijn vervangen door ‘AI: alleen teamleider’, ‘Onderzoek (AI)’ staat niet in het menu, en bij Oefenen
+  is alleen de bezwarenquiz beschikbaar (het rollenspel niet). In de Gesprekscoach is ‘Vriendelijker (AI)’ weg; de
+  vervolgmail werkt gewoon zonder AI.
+- Ook aanroepen die toch worden geprobeerd (bijv. met Enter) worden in de app tegengehouden, inclusief de preview.
+- Alles zonder AI blijft werken: gesprekskaart, gesprekscoach, zoeken, verkoopkaart (lokaal), quiz.
+De rol wordt per browser gekozen; de harde grens op de kosten blijft het maandbudget en de limiet per verzoek in
+Instellingen.

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { cn, date, relative } from "@/lib/utils";
 import { CHANGE_TONE, NOTIF_TYPE } from "@/lib/labels";
-import { useAiAction } from "@/components/AiAction";
+import { useAiAction, AiOff } from "@/components/AiAction";
 import { MonitorScheduleSelect, scheduleLabel } from "@/components/MonitorSchedule";
 import { Dialog, TabPanel, Tabs } from "@/components/ui/overlay";
 import { Badge, Button, Card, CardHeader, EmptyState, Loading, Notice, PageHeader, Select, Stat } from "@/components/ui/primitives";
@@ -134,7 +134,7 @@ export function DiffDialog({ id, onClose }: { id: number; onClose: () => void })
   const aiByIndex = Object.fromEntries((data?.ai_analysis?.changes || []).map((c: any) => [c.index, c]));
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()} size="xl" title={data?.document_title || "Wijzigingen"} description={data?.summary?.toelichting}
-      footer={<><Button variant="ghost" onClick={() => setHideRed(!hideRed)}>{hideRed ? "Toon redactionele wijzigingen" : "Verberg redactionele wijzigingen"}</Button><Button icon={<Sparkles className="h-3.5 w-3.5" />} onClick={() => ai.start({ diff_id: id })} loading={ai.busy}>Consequenties analyseren met AI</Button></>}>
+      footer={<><Button variant="ghost" onClick={() => setHideRed(!hideRed)}>{hideRed ? "Toon redactionele wijzigingen" : "Verberg redactionele wijzigingen"}</Button>{ai.allowed ? <Button icon={<Sparkles className="h-3.5 w-3.5" />} onClick={() => ai.start({ diff_id: id })} loading={ai.busy}>Consequenties analyseren met AI</Button> : <AiOff />}</>}>
       {!data ? <Loading /> : (
         <div className="space-y-4">
           {data.ai_analysis && (

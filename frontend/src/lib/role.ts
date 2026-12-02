@@ -27,3 +27,16 @@ export function useRole(): [Role, (r: Role) => void] {
   };
   return [role, setRole];
 }
+
+/** Huidige rol zonder hook (voor de API-laag). */
+export function currentRole(): Role {
+  return read();
+}
+
+/** AI (en dus tokengebruik) alleen in de teamleiderrol. */
+export const AI_ROLE_MESSAGE = "AI staat uit in de adviseursrol. Vraag de teamleider om deze AI-actie uit te voeren.";
+
+export function useAiAllowed(): boolean {
+  const [role] = useRole();
+  return role === "teamleider";
+}

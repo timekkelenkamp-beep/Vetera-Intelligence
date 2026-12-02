@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { RefreshCw, Sparkles, CheckCircle2, CircleDashed, Ban, Trash2, ArrowRight } from "lucide-react";
 import { api } from "@/lib/api";
 import { eur } from "@/lib/utils";
-import { useAiAction } from "@/components/AiAction";
+import { useAiAction, AiOff } from "@/components/AiAction";
 import { JobProgress, useJob } from "@/components/Job";
 import { ProviderLogo } from "@/components/common";
 import { Dialog } from "@/components/ui/overlay";
@@ -50,7 +50,7 @@ export default function StartPack() {
           action={<Button variant={docs ? "outline" : "primary"} icon={<RefreshCw className="h-4 w-4" />} disabled={busy} onClick={() => fetchAll(false)}>{docs ? "Opnieuw ophalen" : "Alles ophalen"}</Button>} />
         <StepCard n={3} title="Vergelijking maken" done={finds > 0} color="#00a383"
           text={finds ? `${finds} bevindingen vastgelegd. Nieuwe documenten kun je hier opnieuw laten lezen.` : "AI leest de korte documenten en vult de vergelijking. Je ziet eerst de kosten."}
-          action={<Button variant={finds ? "outline" : "primary"} icon={<Sparkles className="h-4 w-4" />} disabled={busy || !docs} loading={ai.busy} onClick={() => ai.start({})}>Vergelijking maken</Button>} />
+          action={ai.allowed ? <Button variant={finds ? "outline" : "primary"} icon={<Sparkles className="h-4 w-4" />} disabled={busy || !docs} loading={ai.busy} onClick={() => ai.start({})}>Vergelijking maken</Button> : <AiOff />} />
       </div>
 
       {jobId && <Card className="mt-5 p-5"><JobProgress job={job} title="Voorwaarden ophalen" /></Card>}

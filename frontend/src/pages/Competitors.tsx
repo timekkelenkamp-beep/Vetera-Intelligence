@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/utils";
 import { PROVIDER_STATUS, PROVIDER_TYPE } from "@/lib/labels";
-import { useAiAction } from "@/components/AiAction";
+import { useAiAction, AiOff } from "@/components/AiAction";
 import { ProviderLogo, useDebounced } from "@/components/common";
 import { ProviderForm } from "@/components/forms";
 import { AddByNameDialog } from "@/components/AddByName";
@@ -49,7 +49,7 @@ export default function Competitors() {
           <>
             <Button icon={<ListPlus className="h-4 w-4" />} onClick={loadStart}>Startlijst laden</Button>
             <Button icon={<ImageIcon className="h-4 w-4" />} onClick={fetchLogos}>Logo's ophalen</Button>
-            <Button icon={<Sparkles className="h-4 w-4" />} onClick={() => discover.start({})} loading={discover.busy}>Ontdekken met AI</Button>
+            {discover.allowed ? <Button icon={<Sparkles className="h-4 w-4" />} onClick={() => discover.start({})} loading={discover.busy}>Ontdekken met AI</Button> : <AiOff />}
             <Button icon={<Plus className="h-4 w-4" />} onClick={() => setForm(true)}>Handmatig toevoegen</Button>
             <Button variant="primary" icon={<Search className="h-4 w-4" />} onClick={() => setByName(true)}>Opzoeken op naam</Button>
           </>

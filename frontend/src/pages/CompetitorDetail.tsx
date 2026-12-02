@@ -1,4 +1,5 @@
 import * as React from "react";
+import { AiOff } from "@/components/AiAction";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sparkles, ArrowLeft, Pencil, Plus, Upload, Globe, MoreHorizontal, Trash2, Merge, CheckCircle2, ImageOff, Wand2, Search, Package, FileText, ArrowUpRight, ThumbsUp, ThumbsDown } from "lucide-react";
@@ -69,7 +70,7 @@ export default function CompetitorDetail() {
               <Button variant="primary" icon={<ThumbsUp className="h-4 w-4" />} onClick={() => setStatus("actief")}>Goedkeuren</Button>
             </>
           )}
-          <Button variant={p.products.length ? "secondary" : "primary"} icon={<Sparkles className="h-4 w-4" />} onClick={research.start} loading={research.busy}>Automatisch onderzoeken</Button>
+          {research.allowed ? <Button variant={p.products.length ? "secondary" : "primary"} icon={<Sparkles className="h-4 w-4" />} onClick={research.start} loading={research.busy}>Automatisch onderzoeken</Button> : <AiOff />}
           <Button icon={<Pencil className="h-4 w-4" />} onClick={() => setEdit(true)}>Bewerken</Button>
           {!p.is_reference && (
             <Menu trigger={<Button size="icon" variant="ghost" aria-label="Meer"><MoreHorizontal className="h-4 w-4" /></Button>}

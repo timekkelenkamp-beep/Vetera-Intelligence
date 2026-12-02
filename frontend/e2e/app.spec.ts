@@ -2,6 +2,12 @@ import { test, expect } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
 
+/** AI-acties zijn alleen beschikbaar in de teamleiderrol. */
+async function asTeamleader(page: any) {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("vi-role", "teamleider"));
+}
+
 test("startpagina: lege installatie, rolkeuze en kort menu", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Nog geen concurrenten" })).toBeVisible();
@@ -69,6 +75,7 @@ test("Excel Import Studio herkent kolommen en valideert", async ({ page }) => {
 });
 
 test("AI-actie toont eerst wat er verstuurd wordt", async ({ page }) => {
+  await asTeamleader(page);
   await page.goto("/onderzoek?q=Welke%20concurrenten%20bieden%20een%20collectiepolis");
   await page.getByRole("button", { name: "Analyseer met AI" }).click();
   const dialog = page.getByRole("dialog");
@@ -104,6 +111,7 @@ test("positionering, wat-als en marktbericht tonen lege toestanden zonder fouten
 });
 
 test("opzoeken op naam vraagt eerst om bevestiging en werkt niet zonder AI-sleutel", async ({ page }) => {
+  await asTeamleader(page);
   await page.goto("/concurrenten");
   await page.getByRole("button", { name: "Opzoeken op naam" }).click();
   await page.getByLabel("Naam van de aanbieder").fill("Testnaam Verzekeringen");
@@ -165,9 +173,28 @@ test("gesprekscoach (alle fasen), oefenen en bezwaren-tab tonen zonder fouten", 
   await expect(page.getByText(/Telt voor deze klant/)).toBeVisible();
   await page.goto("/oefenen");
   await expect(page.getByRole("heading", { name: "Oefenen" })).toBeVisible();
-  await page.getByRole("tab", { name: "Rollenspel (AI)" }).click();
-  await expect(page.getByRole("button", { name: /Start oefengesprek/ })).toBeDisabled();
+  await expect(page.getByRole("tab", { name: "Rollenspel (AI)" })).toHaveCount(0);   // adviseur: geen AI
   await page.goto("/marktinzicht?tab=bezwaren");
   await expect(page.getByText("Het is goedkoper")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("adviseur ziet geen AI en kan niets versturen; teamleider wel", async ({ page }) => {
+  const aiCalls: string[] = [];
+  page.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/ai/") && u.pathname !== "/api/ai/status") aiCalls.push(u.pathname); });
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("vi-role", "adviseur"));
+  await page.goto("/onderzoek?q=Welke%20concurrenten%20bieden%20een%20collectiepolis");
+  await expect(page.getByRole("button", { name: "Analyseer met AI" })).toHaveCount(0);
+  await expect(page.getByText("AI: alleen teamleider").first()).toBeVisible();
+  await page.getByRole("button", { name: "Meer" }).click();
+  await expect(page.getByRole("link", { name: /Onderzoek \(AI\)/ })).toHaveCount(0);
+  await page.goto("/concurrenten");
+  await expect(page.getByRole("button", { name: "Ontdekken met AI" })).toHaveCount(0);
+  await page.goto("/oefenen");
+  await expect(page.getByRole("tab", { name: "Rollenspel (AI)" })).toHaveCount(0);
+  expect(aiCalls).toEqual([]);
+  await page.evaluate(() => localStorage.setItem("vi-role", "teamleider"));
+  await page.goto("/oefenen?tab=rollenspel");
+  await expect(page.getByRole("button", { name: /Start oefengesprek/ })).toBeDisabled();   // geen sleutel in test
 });

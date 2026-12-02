@@ -37,7 +37,7 @@ export function useAutoResearch(provider: any) {
       {result && <ResearchDialog provider={provider} result={result} onClose={() => setResult(null)} />}
     </>
   );
-  return { start, busy: action.busy, dialog };
+  return { start, busy: action.busy, dialog, allowed: action.allowed };
 }
 
 function ResearchDialog({ provider, result, onClose }: { provider: any; result: any; onClose: () => void }) {

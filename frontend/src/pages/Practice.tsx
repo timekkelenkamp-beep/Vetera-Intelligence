@@ -6,19 +6,21 @@ import { Check, X, Trophy, Send, Flag, Sparkles, RotateCcw } from "lucide-react"
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAiAction, useAiStatus } from "@/components/AiAction";
+import { useAiAllowed } from "@/lib/role";
 import { TabPanel, Tabs } from "@/components/ui/overlay";
 import { Button, Card, EmptyState, Loading, Notice, PageHeader } from "@/components/ui/primitives";
 
 /** Oefenen: bezwarenquiz (zonder AI) en een rollenspel met een AI-klant (met preview en kostenraming). */
 export default function Practice() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") || "quiz";
+  const ai = useAiAllowed();
+  const tab = ai ? params.get("tab") || "quiz" : "quiz";
   return (
     <div className="mx-auto max-w-[900px]">
-      <PageHeader module="oefenen" title="Oefenen" subtitle="Train het salesgesprek: herken de beste reactie op een bezwaar, of oefen een heel gesprek met een AI-klant." />
-      <Tabs value={tab} onValueChange={(t) => setParams({ tab: t }, { replace: true })} tabs={[{ value: "quiz", label: "Bezwarenquiz" }, { value: "rollenspel", label: "Rollenspel (AI)" }]}>
+      <PageHeader module="oefenen" title="Oefenen" subtitle={ai ? "Train het salesgesprek: herken de beste reactie op een bezwaar, of oefen een heel gesprek met een AI-klant." : "Train het salesgesprek: herken de beste reactie op een bezwaar."} />
+      <Tabs value={tab} onValueChange={(t) => setParams({ tab: t }, { replace: true })} tabs={[{ value: "quiz", label: "Bezwarenquiz" }, ...(ai ? [{ value: "rollenspel", label: "Rollenspel (AI)" }] : [])]}>
         <TabPanel value="quiz"><ObjectionQuiz /></TabPanel>
-        <TabPanel value="rollenspel"><Roleplay /></TabPanel>
+        {ai && <TabPanel value="rollenspel"><Roleplay /></TabPanel>}
       </Tabs>
     </div>
   );

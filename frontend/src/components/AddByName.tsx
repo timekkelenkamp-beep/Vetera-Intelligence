@@ -1,4 +1,5 @@
 import * as React from "react";
+import { AiOff } from "@/components/AiAction";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Search, Sparkles, CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
@@ -39,7 +40,7 @@ export function AddByNameDialog({ open, onOpenChange }: { open: boolean; onOpenC
       ) : (
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Annuleren</Button>
-          <Button variant="primary" icon={<Sparkles className="h-3.5 w-3.5" />} loading={action.busy} disabled={name.trim().length < 2} onClick={() => action.start({ name: name.trim(), analyze })}>Opzoeken</Button>
+          {action.allowed ? <Button variant="primary" icon={<Sparkles className="h-3.5 w-3.5" />} loading={action.busy} disabled={name.trim().length < 2} onClick={() => action.start({ name: name.trim(), analyze })}>Opzoeken</Button> : <AiOff />}
         </>
       )}>
       {jobId ? (

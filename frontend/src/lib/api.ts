@@ -34,10 +34,20 @@ function qs(params?: Record<string, any>) {
   return s ? `?${s}` : "";
 }
 
+import { AI_ROLE_MESSAGE, currentRole } from "./role";
+
+/** Adviseurs kunnen geen AI starten (ook geen preview): zo worden er vanuit die rol nooit tokens verbruikt.
+ *  De lokale verkoopkaart (use_ai: false) blijft werken; die gebruikt geen AI. */
+function aiBlocked(path: string, body: any): boolean {
+  const isAi = (path.startsWith("/ai/") && path !== "/ai/status") || path === "/startpack/analyze";
+  if (!isAi || currentRole() === "teamleider") return false;
+  return !(path === "/ai/sales-card" && body && body.use_ai === false);
+}
+
 export const api = {
   get: <T = any>(path: string, params?: Record<string, any>) => fetch(`/api${path}${qs(params)}`).then((r) => handle<T>(r)),
-  post: <T = any>(path: string, body?: any) =>
-    fetch(`/api${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }).then((r) => handle<T>(r)),
+  post: <T = any>(path: string, body?: any): Promise<T> =>
+    aiBlocked(path, body) ? Promise.reject(new Error(AI_ROLE_MESSAGE)) : fetch(`/api${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }).then((r) => handle<T>(r)),
   patch: <T = any>(path: string, body: any) =>
     fetch(`/api${path}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => handle<T>(r)),
   put: <T = any>(path: string, body: any) =>

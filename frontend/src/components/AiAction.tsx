@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sparkles, Send, Lock, Globe } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { AI_ROLE_MESSAGE, useAiAllowed } from "@/lib/role";
 import { eur, num } from "@/lib/utils";
 import { Dialog } from "./ui/overlay";
 import { Button, Notice } from "./ui/primitives";
@@ -20,8 +21,10 @@ export function useAiAction<T = any>(endpoint: string, opts?: { onDone?: (r: T) 
   const [body, setBody] = React.useState<any>(null);
   const [busy, setBusy] = React.useState(false);
   const qc = useQueryClient();
+  const allowed = useAiAllowed();
 
   const start = async (b: any) => {
+    if (!allowed) { toast(AI_ROLE_MESSAGE); return; }
     setBusy(true);
     try {
       const r = await api.post(endpoint, { ...b, dry_run: true });
@@ -50,7 +53,7 @@ export function useAiAction<T = any>(endpoint: string, opts?: { onDone?: (r: T) 
   const dialog = (
     <AiPreviewDialog preview={preview} onClose={() => setPreview(null)} onConfirm={confirm} busy={busy} />
   );
-  return { start, busy, dialog };
+  return { start, busy, dialog, allowed };
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -127,4 +130,9 @@ function Mini({ label, value }: { label: string; value: React.ReactNode }) {
       <div className="text-[13px] font-medium text-ink truncate tabular">{value}</div>
     </div>
   );
+}
+
+/** Plaatsvervanger voor een AI-knop in de adviseursrol (AI alleen voor de teamleider, om tokens te sparen). */
+export function AiOff({ className }: { className?: string }) {
+  return <span className={"inline-flex items-center gap-1 text-[12px] text-ink-faint " + (className || "")} title="AI-acties zijn alleen beschikbaar in de teamleiderrol">AI: alleen teamleider</span>;
 }

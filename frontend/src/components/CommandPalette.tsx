@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Search, Building2, Package, FileText, ListChecks, Quote, Lightbulb, Calculator, CornerDownLeft, Sparkles, type LucideIcon } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { MODULES, NAV_ORDER, tileStyle } from "@/lib/modules";
+import { AI_ONLY, MODULES, NAV_ORDER, tileStyle } from "@/lib/modules";
+import { currentRole } from "@/lib/role";
 import { useDebounced } from "./common";
 import { useSourceViewer } from "./SourceViewer";
 
@@ -42,7 +43,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         icon: CheckCircle2, color: a.status ? "#00a383" : "#8f8ca6", group: "Antwoord",
         run: go(() => (a.version_id ? viewer.open({ versionId: a.version_id, page: a.page || 1, quote: a.quote || undefined }) : nav(`/?c=${a.provider_id}`))) });
     });
-    NAV_ORDER.filter((k) => !ql || MODULES[k].label.toLowerCase().includes(ql)).forEach((k) => {
+    NAV_ORDER.filter((k) => (currentRole() === "teamleider" || !AI_ONLY.includes(k)) && (!ql || MODULES[k].label.toLowerCase().includes(ql))).forEach((k) => {
       const m = MODULES[k];
       out.push({ key: `nav-${k}`, title: m.label, icon: m.icon, color: m.color, group: "Ga naar", run: go(() => nav(m.to)) });
     });

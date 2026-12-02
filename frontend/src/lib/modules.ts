@@ -32,3 +32,6 @@ export const NAV_ORDER: ModuleKey[] = [...NAV_MAIN, ...NAV_MORE];
 export function tileStyle(color: string) {
   return { background: `linear-gradient(160deg, color-mix(in srgb, ${color} 78%, white) 0%, ${color} 100%)` };
 }
+
+/** Onderdelen die alleen met AI werken: niet in het menu van de adviseur (tokens sparen). */
+export const AI_ONLY: ModuleKey[] = ["onderzoek"];

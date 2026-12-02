@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Search, Sparkles, FileText, AlertTriangle, ShieldCheck, ArrowRight } from "lucide-react";
 import { api } from "@/lib/api";
 import { eur } from "@/lib/utils";
-import { useAiAction, useAiStatus } from "@/components/AiAction";
+import { useAiAction, useAiStatus, AiOff } from "@/components/AiAction";
 import { SourceRef } from "@/components/common";
 import { Badge, Button, Card, CardHeader, EmptyState, Loading, Notice, PageHeader } from "@/components/ui/primitives";
 
@@ -61,9 +61,9 @@ export default function Research() {
                       {ai.data?.available ? "Laat AI deze vraag beantwoorden op basis van de vastgelegde bevindingen, premies en documenten." : ai.data?.message}
                     </p>
                   </div>
-                  <Button variant="primary" icon={<Sparkles className="h-4 w-4" />} loading={ask.busy} onClick={() => ask.start({ question: q })}>
+                  {ask.allowed ? <Button variant="primary" icon={<Sparkles className="h-4 w-4" />} loading={ask.busy} onClick={() => ask.start({ question: q })}>
                     Analyseer met AI
-                  </Button>
+                  </Button> : <AiOff />}
                 </div>
               </Card>
             )}

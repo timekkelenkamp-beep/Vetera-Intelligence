@@ -455,7 +455,7 @@ function Close({ ctx, used }: { ctx: any; used: string[] }) {
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="text-[15px] font-extrabold">Vervolgmail</div>
           <div className="flex gap-2">
-            <Button size="sm" variant="ghost" icon={<Sparkles className="h-3.5 w-3.5" />} loading={ai.busy} onClick={() => ai.start({ provider_id: ctx.pid, vehicle: ctx.vehicle, keys: data.points, draft: mail })}>Vriendelijker (AI)</Button>
+            {ai.allowed ? <Button size="sm" variant="ghost" icon={<Sparkles className="h-3.5 w-3.5" />} loading={ai.busy} onClick={() => ai.start({ provider_id: ctx.pid, vehicle: ctx.vehicle, keys: data.points, draft: mail })}>Vriendelijker (AI)</Button> : null}
             <Button size="sm" variant="primary" icon={<Copy className="h-3.5 w-3.5" />} onClick={copy}>Kopiëren</Button>
           </div>
         </div>

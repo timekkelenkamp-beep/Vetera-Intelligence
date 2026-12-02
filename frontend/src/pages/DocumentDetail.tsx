@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { date } from "@/lib/utils";
 import { DOC_TYPE } from "@/lib/labels";
-import { useAiAction } from "@/components/AiAction";
+import { useAiAction, AiOff } from "@/components/AiAction";
 import { useSourceViewer } from "@/components/SourceViewer";
 import { UploadDialog, useProducts, useProviders } from "@/components/forms";
 import { DiffDialog } from "./MarketMonitor";
@@ -57,7 +57,7 @@ export default function DocumentDetail() {
           {cv && <Button icon={<Eye className="h-4 w-4" />} onClick={() => viewer.open({ versionId: cv.id, page: 1 })}>Bekijken</Button>}
           <Button icon={<Upload className="h-4 w-4" />} onClick={() => setUpload(true)}>Nieuwe versie</Button>
           {cv && <Button icon={<ScanSearch className="h-4 w-4" />} onClick={local} disabled={!d.product_id}>Passages zoeken</Button>}
-          {cv && <Button variant="primary" icon={<Sparkles className="h-4 w-4" />} loading={extract.busy} disabled={!d.product_id} onClick={() => extract.start({ version_id: cv.id, product_id: d.product_id })}>Analyseer met AI</Button>}
+          {cv && (extract.allowed ? <Button variant="primary" icon={<Sparkles className="h-4 w-4" />} loading={extract.busy} disabled={!d.product_id} onClick={() => extract.start({ version_id: cv.id, product_id: d.product_id })}>Analyseer met AI</Button> : <AiOff />)}
         </div>
       </div>
       {!d.product_id && <Notice tone="caution" icon={<AlertTriangle />} className="mb-6">Koppel dit document aan een product om bevindingen vast te leggen.</Notice>}

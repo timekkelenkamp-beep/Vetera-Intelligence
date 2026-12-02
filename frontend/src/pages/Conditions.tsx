@@ -10,7 +10,7 @@ import { Eye, ScatterChart as ScatterIcon, FlaskConical, LayoutGrid, Table2, Gau
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { useAiAction } from "@/components/AiAction";
+import { useAiAction, AiOff } from "@/components/AiAction";
 import { PositioningView, WhatIfView } from "@/components/InsightViews";
 import { OverviewView } from "@/components/Overview";
 import { FindingStatus, ProviderLogo, SourceRef, VerifiedMark, useDebounced } from "@/components/common";
@@ -326,7 +326,7 @@ export function SalesCardDialog({ competitor, veteraId, onClose }: { competitor:
   }, [competitor.id, veteraId]);
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()} size="lg" title={card?.title || "Verkoopargumenten"} description="Feitelijk productverschil → praktisch klantvoordeel → mogelijk verkoopargument. Uitsluitend aantoonbare verschillen."
-      footer={<><Button variant="ghost" onClick={onClose}>Sluiten</Button><Button icon={<Sparkles className="h-3.5 w-3.5" />} onClick={() => ai.start({ vetera_product_id: veteraId, competitor_product_id: competitor.id, use_ai: true })} loading={ai.busy}>Verfijnen met AI</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>Sluiten</Button>{ai.allowed ? <Button icon={<Sparkles className="h-3.5 w-3.5" />} onClick={() => ai.start({ vetera_product_id: veteraId, competitor_product_id: competitor.id, use_ai: true })} loading={ai.busy}>Verfijnen met AI</Button> : <AiOff />}</>}>
       {busy || !card ? <Loading /> : (
         <div className="space-y-5">
           {card.origin === "ai" && <Badge tone="accent"><Sparkles className="h-3 w-3" /> Opgesteld met AI · controleer vóór gebruik</Badge>}

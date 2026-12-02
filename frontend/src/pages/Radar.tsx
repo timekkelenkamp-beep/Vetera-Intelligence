@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { SUGGESTION_CATEGORIES, SUGGESTION_STATUS } from "@/lib/labels";
-import { useAiAction, useAiStatus } from "@/components/AiAction";
+import { useAiAction, useAiStatus, AiOff } from "@/components/AiAction";
 import { Dialog } from "@/components/ui/overlay";
 import { Badge, Button, Card, EmptyState, Field, Input, Loading, Notice, PageHeader, Segmented, Select, Switch, Textarea } from "@/components/ui/primitives";
 
@@ -112,7 +112,7 @@ function GenerateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const action = useAiAction("/ai/radar", { invalidate: [["suggestions"]], onDone: (r: any) => { toast.success(`${r.created.length} voorstellen toegevoegd met status ‘Nieuw’`); onOpenChange(false); } });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Verbetervoorstellen genereren" description="AI analyseert de vastgelegde bevindingen, premies en marktontwikkelingen."
-      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Annuleren</Button><Button variant="primary" icon={<Sparkles className="h-3.5 w-3.5" />} loading={action.busy} onClick={() => action.start({ focus: focus || undefined, web })}>Bekijk wat wordt verstuurd</Button></>}>
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Annuleren</Button>{action.allowed ? <Button variant="primary" icon={<Sparkles className="h-3.5 w-3.5" />} loading={action.busy} onClick={() => action.start({ focus: focus || undefined, web })}>Bekijk wat wordt verstuurd</Button> : <AiOff />}</>}>
       <Field label="Focus (optioneel)" hint="Bijv. ‘klassieke bromfietsen’, ‘verzamelaars met meerdere voertuigen’, ‘digitale dienstverlening’"><Input value={focus} onChange={(e) => setFocus(e.target.value)} /></Field>
       <div className="mt-4"><Switch checked={web} onCheckedChange={setWeb} disabled={!ai.data?.web_research} label="Breder webonderzoek toestaan" description={ai.data?.web_research ? "Het model mag openbare webbronnen raadplegen voor marktontwikkelingen." : "Schakel webonderzoek eerst in bij Instellingen → AI."} /></div>
       <Notice tone="neutral" className="mt-4" icon={<Globe />}>Er wordt geen Vetera 2.0-product gemaakt. Innovatiehypotheses krijgen dat label en worden nooit als bewezen kans gepresenteerd.</Notice>
