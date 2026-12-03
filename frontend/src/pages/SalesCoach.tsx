@@ -2,7 +2,7 @@ import * as React from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MessageCircle, Search, ShieldCheck, Lightbulb, Scale, Flag, Copy, Sparkles, Check, AlertTriangle, Printer, ArrowRight, HelpCircle, Calculator, BookOpen, Smartphone, ChevronDown, Quote, FileText, Compass, Star, Target, ListChecks, Heart, RotateCcw, Hand } from "lucide-react";
+import { MessageCircle, Search, ShieldCheck, Lightbulb, Scale, Flag, Copy, Sparkles, Check, AlertTriangle, Printer, ArrowRight, HelpCircle, Calculator, BookOpen, Smartphone, ChevronDown, Quote, FileText, Compass, Star, Target, ListChecks, Heart, RotateCcw, Hand, Pencil, SkipForward, CornerDownLeft } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ProviderLogo, SourceRef } from "@/components/common";
@@ -46,12 +46,25 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
     Object.entries(patch).forEach(([k, v]) => (v ? p.set(k, v) : p.delete(k)));
     setParams(p, { replace: true });
   };
-  const [answers, setAnswers] = React.useState<Answers>({});
+  // Het lopende gesprek overleeft verversen: alleen in deze browsertab (sessionStorage), nooit naar de server, na 2 uur weg.
+  const saved0 = React.useMemo(() => loadConv(sit), []); // eslint-disable-line
+  const [answers, setAnswers] = React.useState<Answers>(saved0?.answers || {});
   const [objKey, setObjKey] = React.useState<string | null>(null);
-  const [used, setUsed] = React.useState<string[]>([]);
-  const [asked, setAsked] = React.useState<string[]>([]);
-  const [flags, setFlags] = React.useState<any[]>([]);
-  React.useEffect(() => { setObjKey(null); setUsed([]); }, [pid]);
+  const [used, setUsed] = React.useState<string[]>(saved0?.used || []);
+  const [asked, setAsked] = React.useState<string[]>(saved0?.asked || []);
+  const [flags, setFlags] = React.useState<any[]>(saved0?.flags || []);
+  const [said, setSaid] = React.useState<string[]>(saved0?.said || []);
+  const [skipped, setSkipped] = React.useState<string[]>(saved0?.skipped || []);
+  const [allQ, setAllQ] = React.useState(() => { try { return localStorage.getItem("vi-alle-vragen") === "1"; } catch { return false; } });
+  const [edit, setEdit] = React.useState(false);
+  const firstPid = React.useRef(true);
+  React.useEffect(() => { if (firstPid.current) { firstPid.current = false; return; } setObjKey(null); setUsed([]); }, [pid]);
+  React.useEffect(() => {
+    if (!sit) return;
+    try { sessionStorage.setItem(CONV_KEY, JSON.stringify({ s: sit, t: Date.now(), answers, asked, flags, said, skipped, used })); } catch { /* geen opslag: niets aan de hand */ }
+  }, [sit, answers, asked, flags, said, skipped, used]);
+  const toggleAll = (v: boolean) => { setAllQ(v); try { localStorage.setItem("vi-alle-vragen", v ? "1" : "0"); } catch { /* */ } };
+  const markSaid = (k: string) => setSaid((s) => (s.includes(k) ? s : [...s, k]));
   const saysRef = React.useRef<HTMLInputElement>(null);
 
   const meta = useQuery({ queryKey: ["sales-meta"], queryFn: () => api.get("/sales/meta"), staleTime: Infinity });
@@ -86,10 +99,14 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   const plan = useQuery({ queryKey: ["sales-plan", sit, style, profile, pid, vehicle, derived.persona, topStr], queryFn: () => api.get("/sales/plan", { situation: sit, style: style || undefined, profile: profile || undefined, provider_id: pid || undefined, vehicle, persona: derived.persona || undefined, priorities: topStr || undefined }), enabled: !!sit, placeholderData: (p) => p });
   const prov = provs.data?.find((p) => p.id === pid);
   const cname = prov?.name || "andere verzekeraars";
+  const prioLabels = top.map((k) => meta.data?.priorities.find((p: any) => p.key === k)?.label.toLowerCase()).filter(Boolean) as string[];
+  const summary = disc.data ? summaryText(disc.data.questions, answers, prioLabels) : "";
+  const step = disc.data && meta.data ? nextStep({ data: disc.data, meta: meta.data, answers, top, asked, said, skipped, prevents: derived.prevents, trialClose: plan.data?.trial_close, summary }) : null;
 
+  const clearConv = () => { setAnswers({}); setAsked([]); setFlags([]); setUsed([]); setSaid([]); setSkipped([]); setObjKey(null); try { sessionStorage.removeItem(CONV_KEY); } catch { /* */ } };
   const openObjection = (k: string) => { setObjKey(k); setUsed((u) => (u.includes(k) ? u : [...u, k])); set({ fase: "bezwaren" }); };
-  const start = (s: string, extra: Record<string, string | null> = {}) => { setAnswers({}); setAsked([]); setFlags([]); setUsed([]); setObjKey(null); set({ s, fase: "opening", ...extra }); };
-  const reset = () => { setAnswers({}); setAsked([]); setFlags([]); setUsed([]); setObjKey(null); setParams(new URLSearchParams(vehicle !== "auto" ? { v: vehicle } : {}), { replace: true }); };
+  const start = (s: string, extra: Record<string, string | null> = {}) => { clearConv(); set({ s, fase: "opening", ...extra }); };
+  const reset = () => { clearConv(); setParams(new URLSearchParams(vehicle !== "auto" ? { v: vehicle } : {}), { replace: true }); };
   const togglePrio = (k: string) => set({ top: (top.includes(k) ? top.filter((x) => x !== k) : [...top, k].slice(-3)).join(",") || null });
   const onSignals = (sg: any) => {
     if (!sg) return;
@@ -97,8 +114,10 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
     if (sg.style && sg.style !== style) { set({ st: sg.style }); toast(`Koopstijl herkend: ${sg.style_label}`, { description: "Zie Opening voor hoe je deze klant aanpakt." }); }
     if (sg.situation && sg.situation !== sit) toast(`Klinkt als: ${sg.situation_label}`, { action: { label: "Situatie wijzigen", onClick: () => set({ s: sg.situation }) } });
   };
+  const goPhase = (d: number) => { const i = PHASES.findIndex((p) => p.key === phase); const n = PHASES[Math.max(0, Math.min(PHASES.length - 1, i + d))]; set({ fase: n.key }); };
+  const focusDiscover = phase === "ontdekken" && !allQ;
 
-  // Sneltoetsen: zonder situatie 1–9 = situatie kiezen · daarna 1–5 fasen · B bezwaren · / ‘De klant zegt’
+  // Sneltoetsen: zonder situatie 1–9 = situatie kiezen · daarna 1–5 / ←→ fasen · B bezwaren · / ‘De klant zegt’ · S samenvatting · ? overzicht
   React.useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -108,9 +127,18 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
         if (/^[1-9]$/.test(e.key) && s) { e.preventDefault(); start(s.key); }
         return;
       }
+      const k = e.key.toLowerCase();
+      if (focusDiscover && (/^[1-9]$/.test(e.key) || k === "n" || e.key === "Enter")) return;   // die toetsen zijn voor de vraag zelf
       if (/^[1-5]$/.test(e.key)) { e.preventDefault(); set({ fase: PHASES[Number(e.key) - 1].key }); }
-      else if (e.key.toLowerCase() === "b") { e.preventDefault(); set({ fase: "bezwaren" }); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); goPhase(1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); goPhase(-1); }
+      else if (k === "b") { e.preventDefault(); set({ fase: "bezwaren" }); }
       else if (e.key === "/") { e.preventDefault(); saysRef.current?.focus(); }
+      else if (k === "s") {
+        e.preventDefault();
+        if (!summary) { toast("Nog niets om samen te vatten"); return; }
+        navigator.clipboard?.writeText(summary).then(() => toast.success("Samenvatting gekopieerd"), () => toast(summary));
+      } else if (e.key === "?") { e.preventDefault(); toast("Sneltoetsen", { description: SHORTCUTS, duration: 9000 }); }
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
@@ -163,43 +191,68 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   const coachNotice = S?.sales === false
     ? <Banner color="#2a78d6" icon={<Hand className="h-4 w-4" />}>Geen verkoopgesprek: luister, vat samen, los op of zet door. Niet gaan verkopen.</Banner>
     : S?.sensitive ? <Banner color="#a14fd6" icon={<Heart className="h-4 w-4" />}>Gevoelig gesprek: geen verkoopdruk, geen ‘vandaag’, geen korting. De klant bepaalt het tempo.</Banner> : null;
+  const label = (xs: any[] | undefined, k: string) => xs?.find((x: any) => x.key === k)?.label;
+  const title = `${S?.short || "Gesprek"}${prov ? ` · klant zit bij ${prov.name}` : S && S.competitor !== "geen" ? " · huidige verzekeraar onbekend" : ""}`;
 
   return (
     <div className={cn("mx-auto", phone ? "max-w-[520px] text-[15px]" : "max-w-[1240px]")}>
       {phone ? (
         <div className="mb-3 flex items-center justify-between">
-          <div className="text-[18px] font-extrabold">{S?.short || "Gesprek"}</div>
+          <h1 className="text-[18px] font-extrabold">{S?.short || "Gesprek"}</h1>
           <button onClick={reset} className="text-[13px] font-semibold text-accent">Nieuw gesprek</button>
         </div>
       ) : (
-        <PageHeader module={embedded ? "overzicht" : "gesprek"} eyebrow={embedded ? "Gesprek" : undefined}
-          title={`${S?.short || "Gesprek"}${prov ? ` · klant zit bij ${prov.name}` : S && S.competitor !== "geen" ? " · huidige verzekeraar onbekend" : ""}`}
-          subtitle={S?.goal} actions={actions} />
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <h1 className="text-[22px] font-extrabold leading-tight tracking-tight">{title}</h1>
+            {S?.goal && <p className="text-[13px] text-ink-muted">{S.goal}</p>}
+          </div>
+          <div className="ml-auto flex flex-wrap gap-2">{actions}</div>
+        </div>
       )}
 
-      <Card className="mb-4 p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <select aria-label="Situatie" value={sit} onChange={(e) => set({ s: e.target.value })} className="h-10 rounded-[12px] border-0 bg-surface px-3 text-[14px] font-semibold ring-1 ring-line">
-            {(meta.data?.situations || []).map((s: any) => <option key={s.key} value={s.key}>{s.label}</option>)}
-          </select>
-          {prov && <ProviderLogo name={prov.name} logoUrl={prov.logo} size={32} id={prov.id} />}
-          <select aria-label="Huidige verzekeraar" value={pid || ""} onChange={(e) => set({ c: e.target.value || null })}
-            className="h-10 min-w-[200px] rounded-[12px] border-0 bg-surface px-3 text-[14px] font-semibold ring-1 ring-line">
-            <option value="">{S?.competitor === "geen" ? "Geen verzekeraar: vergelijk met de markt" : "Huidige verzekeraar: onbekend / geen"}</option>
-            {(provs.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          {vehicleSeg}
+      {/* Klantregel: wat je weet in één regel; ‘Wijzig’ toont alle keuzes */}
+      <Card className="mb-3 p-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Tag>{S?.label}</Tag>
+          <Tag>{prov ? <><ProviderLogo name={prov.name} logoUrl={prov.logo} size={18} id={prov.id} />{prov.name}</> : S?.competitor === "geen" ? "vergelijk met de markt" : "verzekeraar onbekend"}</Tag>
+          <Tag><VehicleIcon kind={vehicle} className="h-3.5 w-3.5" />{VEHICLE_LABEL[vehicle]}</Tag>
+          {style && <Tag color="#7b5cf0">{label(meta.data?.styles, style)}</Tag>}
+          {profile && <Tag color="#2a78d6">{prof?.label}</Tag>}
+          {derived.persona && <Tag color="#00866f">{label(personas.data, derived.persona) || derived.persona}</Tag>}
+          {top.length > 0 && <Tag color="#e0a800"><Star className="h-3 w-3" />{prioLabels.join(" · ")}</Tag>}
+          {derived.suggest.style && <Suggest color="#7b5cf0" onClick={() => set({ st: derived.suggest.style })}>Koopstijl {label(meta.data?.styles, derived.suggest.style)}?</Suggest>}
+          {derived.suggest.profile && <Suggest color="#2a78d6" onClick={() => set({ pf: derived.suggest.profile })}>{label(meta.data?.profiles, derived.suggest.profile)}?</Suggest>}
+          {derived.suggest.situation && <Suggest color="#f2994a" onClick={() => set({ s: derived.suggest.situation })}>Situatie: {label(meta.data?.situations, derived.suggest.situation)}?</Suggest>}
+          <button onClick={() => setEdit(!edit)} aria-expanded={edit} className="ml-auto flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-bold text-accent hover:bg-surface">
+            <Pencil className="h-3.5 w-3.5" />{edit ? "Klaar" : "Wijzig"}
+          </button>
         </div>
-        <ChipRow label="Koopstijl" items={meta.data?.styles || []} value={style} onPick={(k) => set({ st: style === k ? null : k })} color="#7b5cf0" suggest={derived.suggest.style} />
-        <ChipRow label="Klant" items={meta.data?.profiles || []} value={profile} color="#2a78d6" suggest={derived.suggest.profile}
-          onPick={(k) => { const p = meta.data.profiles.find((x: any) => x.key === k); set({ pf: profile === k ? null : k, ...(p?.vehicle && profile !== k ? { v: p.vehicle } : {}) }); }} />
-        <ChipRow label="Klanttype" items={(personas.data || []).map((p: any) => ({ ...p, signal: p.hint }))} value={derived.persona} color="#00866f"
-          onPick={(k) => set({ k: params.get("k") === k ? null : k })} note={derived.persona && !params.get("k") ? "uit antwoorden" : undefined} />
+        {edit && (
+          <div className="mt-3 border-t border-line pt-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <select aria-label="Situatie" value={sit} onChange={(e) => set({ s: e.target.value })} className="h-10 rounded-[12px] border-0 bg-surface px-3 text-[14px] font-semibold ring-1 ring-line">
+                {(meta.data?.situations || []).map((s: any) => <option key={s.key} value={s.key}>{s.label}</option>)}
+              </select>
+              <select aria-label="Huidige verzekeraar" value={pid || ""} onChange={(e) => set({ c: e.target.value || null })}
+                className="h-10 min-w-[200px] rounded-[12px] border-0 bg-surface px-3 text-[14px] font-semibold ring-1 ring-line">
+                <option value="">{S?.competitor === "geen" ? "Geen verzekeraar: vergelijk met de markt" : "Huidige verzekeraar: onbekend / geen"}</option>
+                {(provs.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              {vehicleSeg}
+            </div>
+            <ChipRow label="Koopstijl" items={meta.data?.styles || []} value={style} onPick={(k) => set({ st: style === k ? null : k })} color="#7b5cf0" suggest={derived.suggest.style} />
+            <ChipRow label="Klant" items={meta.data?.profiles || []} value={profile} color="#2a78d6" suggest={derived.suggest.profile}
+              onPick={(k) => { const p = meta.data.profiles.find((x: any) => x.key === k); set({ pf: profile === k ? null : k, ...(p?.vehicle && profile !== k ? { v: p.vehicle } : {}) }); }} />
+            <ChipRow label="Klanttype" items={(personas.data || []).map((p: any) => ({ ...p, signal: p.hint }))} value={derived.persona} color="#00866f"
+              onPick={(k) => set({ k: params.get("k") === k ? null : k })} note={derived.persona && !params.get("k") ? "uit antwoorden" : undefined} />
+          </div>
+        )}
         <SaysBar pid={pid} inputRef={saysRef} onMatch={(r) => { onSignals(r.signals); if (r.provider_id && r.provider_id !== pid) set({ c: String(r.provider_id) }); if (r.keys[0]) openObjection(r.keys[0]); }} />
       </Card>
       {coachNotice}
 
-      <nav className="mb-5 grid grid-cols-5 gap-1 rounded-[16px] bg-surface p-1" aria-label="Fasen van het gesprek">
+      <nav className="mb-3 grid grid-cols-5 gap-1 rounded-[16px] bg-surface p-1" aria-label="Fasen van het gesprek">
         {PHASES.map((p, i) => (
           <button key={p.key} onClick={() => set({ fase: p.key })} aria-current={phase === p.key ? "step" : undefined} title={`${p.label} (toets ${i + 1})`}
             className={cn("flex items-center justify-center gap-2 rounded-[12px] px-2 py-2.5 text-[13px] font-bold transition-colors", phase === p.key ? "bg-white text-ink shadow-soft" : "text-ink-muted hover:text-ink")}>
@@ -209,24 +262,111 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
         ))}
       </nav>
 
+      <SayNow phase={phase} plan={plan.data} ctx={ctx} cname={cname} goto={(f) => set({ fase: f })} />
+
       <div className={cn("grid grid-cols-1 gap-4", !phone && "xl:grid-cols-[1fr_300px]")}>
-        <div className="min-w-0 order-2 xl:order-1">
-          {phase === "opening" && <Opening ctx={ctx} plan={plan.data} cname={cname} next={() => set({ fase: "ontdekken" })} />}
+        <div className="order-2 min-w-0 xl:order-1">
+          {phase === "opening" && <Opening ctx={ctx} plan={plan.data} cname={cname} />}
           {phase === "ontdekken" && disc.data && meta.data && <Discover data={disc.data} meta={meta.data} answers={answers} setAnswers={setAnswers} onObjection={openObjection} phone={phone}
-            top={top} togglePrio={togglePrio} suggestPrio={derived.suggest.priorities} prevents={derived.prevents} asked={asked} setAsked={setAsked} trialClose={plan.data?.trial_close} next={() => set({ fase: "vergelijken" })} />}
+            top={top} togglePrio={togglePrio} suggestPrio={derived.suggest.priorities} prevents={derived.prevents} asked={asked} setAsked={setAsked} trialClose={plan.data?.trial_close}
+            next={() => set({ fase: "vergelijken" })} all={allQ} setAll={toggleAll} step={step} summary={summary} markSaid={markSaid}
+            skip={(k) => setSkipped((s) => [...s, k])} resetSkipped={() => setSkipped([])} />}
           {phase === "vergelijken" && <Compare ctx={ctx} cname={cname} onObjection={openObjection} phone={phone} />}
           {phase === "bezwaren" && <Objections ctx={ctx} selected={objKey} onSelect={openObjection} />}
           {phase === "afsluiten" && <Close ctx={ctx} used={used} sensitive={!!S?.sensitive} />}
         </div>
         <div className="order-1 xl:order-2">
           <RodeDraad meta={meta.data} plan={plan.data} disc={disc.data} answers={answers} top={top} prevents={derived.prevents} asked={asked} setAsked={setAsked}
-            flags={flags} phase={phase} compact={phone} goto={(f) => set({ fase: f })} />
+            flags={flags} phase={phase} compact={phone} goto={(f) => set({ fase: f })} step={step} />
         </div>
       </div>
-      {!phone && <p className="mt-4 text-[12px] text-ink-faint">Sneltoetsen: <kbd className="rounded bg-surface px-1">1</kbd>–<kbd className="rounded bg-surface px-1">5</kbd> stappen · <kbd className="rounded bg-surface px-1">B</kbd> bezwaren · <kbd className="rounded bg-surface px-1">/</kbd> ‘De klant zegt’</p>}
+      {!phone && <p className="mt-4 text-[12px] text-ink-faint">Sneltoetsen: <kbd className="rounded bg-surface px-1">?</kbd> overzicht · <kbd className="rounded bg-surface px-1">←</kbd><kbd className="rounded bg-surface px-1">→</kbd> stappen · <kbd className="rounded bg-surface px-1">/</kbd> ‘De klant zegt’ · <kbd className="rounded bg-surface px-1">S</kbd> samenvatting kopiëren</p>}
       <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-muted"><ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Vangrails: alleen beweringen met bron · onbekend = uitzoeken, nooit ‘niet verzekerd’ · eerlijk zijn waar een ander ruimer is · acceptatie nooit beloven · geen klant- of offertegegevens vastleggen · de polisvoorwaarden zijn leidend.</p>
     </div>
   );
+}
+
+const CONV_KEY = "vi-gesprek";
+function loadConv(s: string) {
+  if (!s) return null;
+  try {
+    const x = JSON.parse(sessionStorage.getItem(CONV_KEY) || "null");
+    return x && x.s === s && Date.now() - x.t < 2 * 3600_000 ? x : null;
+  } catch { return null; }
+}
+const SHORTCUTS = "1–5 of ←/→: stap · B: bezwaren · /: ‘De klant zegt’ · S: samenvatting kopiëren · Bij één vraag tegelijk: 1–9 antwoord, Enter verder, N overslaan";
+
+function Tag({ color, children }: { color?: string; children: React.ReactNode }) {
+  return <span className={cn("flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold", !color && "bg-surface")} style={color ? tint(color, 13) : undefined}>{children}</span>;
+}
+function Suggest({ color, onClick, children }: { color: string; onClick: () => void; children: React.ReactNode }) {
+  return <button onClick={onClick} title="Komt uit een antwoord van de klant: klik om over te nemen" className="rounded-full bg-white px-2.5 py-1 text-[12.5px] font-semibold ring-1 ring-line hover:bg-surface" style={{ boxShadow: `0 0 0 2px ${color}` }}>{children}</button>;
+}
+
+/** Eén zin om nu te zeggen: de opening, het volgende sterke punt, de afsluitvraag. */
+function SayNow({ phase, plan, ctx, cname, goto }: { phase: string; plan: any; ctx: any; cname: string; goto: (f: string) => void }) {
+  const [i, setI] = React.useState(0);
+  React.useEffect(() => setI(0), [phase, ctx.pid, ctx.top]);
+  const cmp = useCompare(ctx, phase === "vergelijken");
+  const close = useClosing(ctx, phase === "afsluiten");
+  let lines: string[] = [], nextLabel = "", nextPhase = "";
+  if (phase === "opening" && plan) { lines = [plan.opening]; nextLabel = "Gezegd: naar de vragen"; nextPhase = "ontdekken"; }
+  else if (phase === "vergelijken" && cmp.data) {
+    const { pro, con } = rankPoints(ctx, cmp.data);
+    const name = ctx.market ? "de meeste verzekeraars" : cname;
+    lines = pro.slice(0, 3).map((x: any) => `${x.impact ? `${x.impact} ` : ""}Bij Vetera: ${x.vetera}; bij ${name}: ${x.other}.`.replace(/\.\./g, "."));
+    if (con[0]) lines.push(`Eerlijk is eerlijk: bij ${name} is ${con[0].feature.toLowerCase()} ruimer (${con[0].other}; bij Vetera ${con[0].vetera}).`);
+    nextLabel = "Naar afsluiten"; nextPhase = "afsluiten";
+  } else if (phase === "afsluiten" && close.data) lines = close.data.suggestions;
+  if (!lines.length) return null;
+  const k = Math.min(i, lines.length - 1);
+  const last = k >= lines.length - 1;
+  return (
+    <div className="sticky top-2 z-20 mb-4 flex flex-wrap items-center gap-3 rounded-[16px] px-4 py-3 shadow-lift ring-1 ring-[#00866f]/30" style={{ background: "color-mix(in srgb, #00866f 9%, var(--mix-base))" }} role="status" aria-label="Zeg nu">
+      <span className="shrink-0 rounded-full bg-[#00866f] px-2.5 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide text-white">Zeg nu</span>
+      <p className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">“{lines[k]}”</p>
+      {lines.length > 1 && <span className="tabular text-[12px] text-ink-muted">{k + 1}/{lines.length}</span>}
+      {!last ? <Button size="sm" variant="secondary" onClick={() => setI(k + 1)}>{phase === "afsluiten" ? "Andere zin" : "Volgende punt"} <ArrowRight className="h-3.5 w-3.5" /></Button>
+        : nextPhase ? <Button size="sm" variant="primary" onClick={() => goto(nextPhase)}>{nextLabel} <ArrowRight className="h-3.5 w-3.5" /></Button>
+          : lines.length > 1 ? <Button size="sm" variant="ghost" onClick={() => setI(0)}>Opnieuw</Button> : null}
+    </div>
+  );
+}
+
+const useCompare = (ctx: any, enabled = true) => useQuery({ queryKey: ["sales-compare", ctx.pid, ctx.vehicle, ctx.persona], queryFn: () => api.get(`/sales/compare/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }), enabled });
+const useClosing = (ctx: any, enabled = true) => useQuery({ queryKey: ["sales-close", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip, ctx.relevant, ctx.top, ctx.situation], queryFn: () => api.get(`/sales/closing/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined, relevant: ctx.relevant || undefined, priorities: ctx.top || undefined, situation: ctx.situation || undefined }), enabled, retry: false });
+
+/** Sorteert de verschillen: top 3 van de klant eerst, dan wat de klant belangrijk vindt; wat niet telt valt weg. */
+function rankPoints(ctx: any, data: any) {
+  const skip = new Set<string>((ctx.skip || "").split(",").filter(Boolean));
+  const rel = new Set<string>((ctx.relevant || "").split(",").filter(Boolean));
+  const prio = new Set<string>();
+  for (const k of (ctx.top || "").split(",").filter(Boolean)) (PRIO_FEATURES[k] || []).forEach((f) => prio.add(f));
+  const score = (x: any) => (prio.has(x.key) ? 2 : 0) + (rel.has(x.key) ? 1 : 0);
+  const sortRel = (xs: any[]) => xs.filter((x) => !skip.has(x.key) && x.weight > 0).sort((a, b) => score(b) - score(a));
+  return { pro: sortRel(data.vetera_better), con: sortRel(data.competitor_better), rel, skip, prio };
+}
+
+type Step = { kind: "q"; q: any } | { kind: "prio" } | { kind: "prevent"; p: any } | { kind: "summary" } | { kind: "trial" } | { kind: "done" };
+/** De volgende stap in ‘één vraag tegelijk’: kernvragen, op tijd de top 3, bezwaren vóór zijn, samenvatten, proefafsluiting, rest. */
+function nextStep({ data, meta, answers, top, asked, said, skipped, prevents, trialClose, summary }: { data: any; meta: any; answers: Answers; top: string[]; asked: string[]; said: string[]; skipped: string[]; prevents: string[]; trialClose?: string | null; summary: string }): Step {
+  const open = (q: any) => !answers[q.key] && !skipped.includes(q.key);
+  const nAns = data.questions.filter((q: any) => answers[q.key]).length;
+  if (nAns >= 2 && !top.length && !said.includes("prio")) return { kind: "prio" };
+  const prev = mergePrevent(data.prevent, prevents, meta.prevent).filter((p) => p.phase === "ontdekken");
+  const done = prev.filter((p) => asked.includes(p.key) || skipped.includes(`prevent:${p.key}`)).length;
+  const pending = prev.find((p) => !asked.includes(p.key) && !skipped.includes(`prevent:${p.key}`));
+  if (pending && nAns >= 3 + 2 * done) return { kind: "prevent", p: pending };
+  const core = data.questions.filter((q: any) => data.core.includes(q.key));
+  const c = core.find(open);
+  if (c) return { kind: "q", q: c };
+  if (summary && !said.includes("summary")) return { kind: "summary" };
+  if (trialClose && !said.includes("trial")) return { kind: "trial" };
+  const rest = data.questions.filter((q: any) => !data.core.includes(q.key) && open(q));
+  const touched = new Set(data.questions.filter((q: any) => answers[q.key]).map((q: any) => q.layer));
+  rest.sort((a: any, b: any) => Number(touched.has(a.layer)) - Number(touched.has(b.layer)));
+  if (rest[0]) return { kind: "q", q: rest[0] };
+  return { kind: "done" };
 }
 
 function Banner({ color, icon, children }: { color: string; icon: React.ReactNode; children: React.ReactNode }) {
@@ -298,7 +438,15 @@ function SaysBar({ pid, onMatch, inputRef }: { pid: number | null; onMatch: (r: 
 }
 
 // ---------------------------------------------------------------- rode draad (zijpaneel)
-function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, flags, phase, compact, goto }: { meta: any; plan: any; disc: any; answers: Answers; top: string[]; prevents: string[]; asked: string[]; setAsked: (a: string[]) => void; flags: any[]; phase: string; compact?: boolean; goto: (f: string) => void }) {
+const STEP_LABEL = (st: Step | null) => !st ? "" : st.kind === "q" ? `Vraag: “${st.q.open}”` : st.kind === "prio" ? "Vraag naar de top 3 van de klant"
+  : st.kind === "prevent" ? `Voorkom ‘${st.p.label}’` : st.kind === "summary" ? "Vat samen" : st.kind === "trial" ? "Proefafsluiting" : "Klaar met vragen: naar vergelijken";
+const PHASE_NEXT: Record<string, [string, string]> = {
+  opening: ["Spreek de agenda af en ga naar de vragen", "ontdekken"], vergelijken: ["Noem de sterke punten, eerlijk het zwakke, dan afsluiten", "afsluiten"],
+  bezwaren: ["Erken, vraag door, onderbouw, en ga terug naar vergelijken", "vergelijken"], afsluiten: ["Vraag om de volgende stap en leg de afloop vast", ""],
+};
+
+function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, flags, phase, compact, goto, step }: { meta: any; plan: any; disc: any; answers: Answers; top: string[]; prevents: string[]; asked: string[]; setAsked: (a: string[]) => void; flags: any[]; phase: string; compact?: boolean; goto: (f: string) => void; step: Step | null }) {
+  const [more, setMore] = React.useState(false);
   const [open, setOpen] = React.useState(!compact);
   if (!meta || !plan) return null;
   const layers = Object.entries(meta.layers as Record<string, string>).map(([k, label]) => {
@@ -307,7 +455,10 @@ function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, 
   }).filter((l) => l.total);
   const known = layers.filter((l) => l.done).length;
   const prev = mergePrevent(plan.prevent, prevents, meta.prevent);
+  const firstPrev = prev.find((p) => !asked.includes(p.key));
   const prios = top.map((k) => meta.priorities.find((p: any) => p.key === k)).filter(Boolean);
+  const nxt = phase === "ontdekken" ? [STEP_LABEL(step), step?.kind === "done" ? "vergelijken" : ""] : PHASE_NEXT[phase] || ["", ""];
+  const head = "mb-1 flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ink-faint";
   return (
     <Card className={cn("p-4", !compact && "xl:sticky xl:top-4")}>
       <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-left" aria-expanded={open}>
@@ -315,42 +466,60 @@ function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, 
         <span className="text-[12px] font-semibold text-ink-muted">{known}/{layers.length} lagen · top {prios.length}/3<ChevronDown className={cn("ml-1 inline h-3.5 w-3.5 transition-transform", open && "rotate-180")} /></span>
       </button>
       {open && (
-        <div className="mt-3 space-y-4 text-[13px]">
+        <div className="mt-3 space-y-3 text-[13px]">
+          {nxt[0] && (
+            <div className="rounded-[12px] bg-surface p-2.5">
+              <div className={head}><ArrowRight className="h-3.5 w-3.5" /> Nu</div>
+              <div className="font-semibold">{nxt[0]}</div>
+              {nxt[1] && <button onClick={() => goto(nxt[1])} className="mt-1 text-[12.5px] font-bold text-accent hover:underline">Naar {PHASES.find((p) => p.key === nxt[1])?.label.toLowerCase()} →</button>}
+            </div>
+          )}
           <div>
-            <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ink-faint"><Star className="h-3.5 w-3.5" /> Top 3 van de klant</div>
-            {prios.length ? <ol className="space-y-1">{prios.map((p: any, i: number) => <li key={p.key} className="flex gap-2 font-semibold"><span className="text-[#f2994a]">{i + 1}.</span>{p.label}</li>)}</ol>
-              : <button onClick={() => goto("ontdekken")} className="text-left text-ink-muted hover:text-ink">Nog niet gevraagd: <i>“Wat vindt u het belangrijkst aan uw verzekering?”</i></button>}
+            <div className={head}><Star className="h-3.5 w-3.5" /> Top 3 van de klant</div>
+            {prios.length ? <ol className="space-y-0.5">{prios.map((p: any, i: number) => <li key={p.key} className="flex gap-2 font-semibold"><span className="text-[#f2994a]">{i + 1}.</span>{p.label}</li>)}</ol>
+              : <button onClick={() => goto("ontdekken")} className="text-left text-ink-muted hover:text-ink">Nog niet gevraagd</button>}
           </div>
-          <div>
-            <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ink-faint"><ListChecks className="h-3.5 w-3.5" /> Situatieprofiel</div>
-            <ul className="space-y-1.5">
-              {layers.map((l) => (
-                <li key={l.k}>
-                  <div className="flex items-center justify-between gap-2"><span className={cn("font-semibold", !l.done && "text-ink-muted")}>{l.label}</span><span className="tabular text-[11.5px] text-ink-faint">{l.done}/{l.total}</span></div>
-                  <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-surface"><div className="h-full rounded-full bg-[#00866f]" style={{ width: `${(100 * l.done) / l.total}%` }} /></div>
-                  {!l.done && l.next && <div className="mt-0.5 text-[11.5px] text-ink-muted">Nog vragen: “{l.next.q}”</div>}
-                </li>
-              ))}
-            </ul>
-          </div>
-          {prev.length > 0 && (
-            <div>
-              <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ink-faint"><ShieldCheck className="h-3.5 w-3.5" /> Bezwaren vóór zijn</div>
-              <ul className="space-y-1.5">
-                {prev.map((p) => (
-                  <li key={p.key} className="flex gap-2">
-                    <input type="checkbox" aria-label={`Gevraagd: ${p.label}`} className="mt-0.5" checked={asked.includes(p.key)} onChange={(e) => setAsked(e.target.checked ? [...asked, p.key] : asked.filter((x) => x !== p.key))} />
-                    <span className={cn(asked.includes(p.key) && "text-ink-faint line-through")}><b>{p.label}</b>{p.heard ? <span className="text-ink-faint"> · {p.heard}× gehoord</span> : null}<br /><span className="text-ink-muted">“{p.q}”</span></span>
-                  </li>
-                ))}
-              </ul>
+          {firstPrev && !more && (
+            <div className="flex gap-2">
+              <input type="checkbox" aria-label={`Gevraagd: ${firstPrev.label}`} className="mt-0.5" checked={false} onChange={() => setAsked([...asked, firstPrev.key])} />
+              <span><b>Bezwaar vóór zijn: {firstPrev.label}</b><br /><span className="text-ink-muted">“{firstPrev.q}”</span></span>
             </div>
           )}
           {flags.length > 0 && <div className="space-y-1">{flags.map((f) => <div key={f.key} className="flex gap-1.5 rounded-[10px] p-2 text-[12.5px]" style={tint("#7b5cf0", 9)}><Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />{f.text}</div>)}</div>}
-          {plan.early_honest?.length > 0 && phase !== "afsluiten" && (
-            <div className="rounded-[10px] p-2.5 text-[12.5px]" style={tint("#c0332b", 8)}><b>Noem zelf, vroeg:</b> {plan.early_honest.map((x: any) => x.feature.toLowerCase()).join(", ")}. Zo komt het later niet als verrassing.</div>
+          {more && (
+            <>
+              <div>
+                <div className={head}><ListChecks className="h-3.5 w-3.5" /> Situatieprofiel</div>
+                <ul className="space-y-1.5">
+                  {layers.map((l) => (
+                    <li key={l.k}>
+                      <div className="flex items-center justify-between gap-2"><span className={cn("font-semibold", !l.done && "text-ink-muted")}>{l.label}</span><span className="tabular text-[11.5px] text-ink-faint">{l.done}/{l.total}</span></div>
+                      <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-surface"><div className="h-full rounded-full bg-[#00866f]" style={{ width: `${(100 * l.done) / l.total}%` }} /></div>
+                      {!l.done && l.next && <div className="mt-0.5 text-[11.5px] text-ink-muted">Nog vragen: “{l.next.q}”</div>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {prev.length > 0 && (
+                <div>
+                  <div className={head}><ShieldCheck className="h-3.5 w-3.5" /> Bezwaren vóór zijn</div>
+                  <ul className="space-y-1.5">
+                    {prev.map((p) => (
+                      <li key={p.key} className="flex gap-2">
+                        <input type="checkbox" aria-label={`Gevraagd: ${p.label}`} className="mt-0.5" checked={asked.includes(p.key)} onChange={(e) => setAsked(e.target.checked ? [...asked, p.key] : asked.filter((x) => x !== p.key))} />
+                        <span className={cn(asked.includes(p.key) && "text-ink-faint line-through")}><b>{p.label}</b>{p.heard ? <span className="text-ink-faint"> · {p.heard}× gehoord</span> : null}<br /><span className="text-ink-muted">“{p.q}”</span></span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {plan.early_honest?.length > 0 && phase !== "afsluiten" && (
+                <div className="rounded-[10px] p-2.5 text-[12.5px]" style={tint("#c0332b", 8)}><b>Noem zelf, vroeg:</b> {plan.early_honest.map((x: any) => x.feature.toLowerCase()).join(", ")}. Zo komt het later niet als verrassing.</div>
+              )}
+              {plan.trial_close && (phase === "ontdekken" || phase === "vergelijken") && <div className="rounded-[10px] bg-surface p-2.5 text-[12.5px]"><b>Proefafsluiting:</b> “{plan.trial_close}”</div>}
+            </>
           )}
-          {plan.trial_close && (phase === "ontdekken" || phase === "vergelijken") && <div className="rounded-[10px] bg-surface p-2.5 text-[12.5px]"><b>Proefafsluiting:</b> “{plan.trial_close}”</div>}
+          <button onClick={() => setMore(!more)} className="text-[12.5px] font-semibold text-accent hover:underline" aria-expanded={more}>{more ? "Minder" : "Meer: profiel, alle bezwaren, eerlijke punten"}</button>
         </div>
       )}
     </Card>
@@ -380,7 +549,7 @@ function PreventHints({ items, phase, asked, setAsked }: { items: any[]; phase: 
 }
 
 // ---------------------------------------------------------------- 1. opening
-function Opening({ ctx, plan, cname, next }: { ctx: any; plan: any; cname: string; next: () => void }) {
+function Opening({ ctx, plan, cname }: { ctx: any; plan: any; cname: string }) {
   const { data } = useQuery({ queryKey: ["sales-cheat", ctx.pid, ctx.vehicle, ctx.persona, ctx.situation], queryFn: () => api.get(`/sales/cheat/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, situation: ctx.situation || undefined }), retry: false });
   const [asked, setAsked] = React.useState<string[]>([]);
   if (!plan) return <Loading />;
@@ -388,15 +557,13 @@ function Opening({ ctx, plan, cname, next }: { ctx: any; plan: any; cname: strin
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
         <Card className="p-5">
-          <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Zo open je: spreek eerst af hoe het gesprek gaat</div>
-          <p className="text-[16px] leading-relaxed">“{plan.opening}”</p>
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+          <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Spreek eerst af hoe het gesprek gaat</div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
             <span className="font-bold text-ink-muted">Agenda:</span>
             {plan.agenda.map((a: string, i: number) => <span key={a} className="flex items-center gap-1">{i > 0 && <ArrowRight className="h-3 w-3 text-ink-faint" />}<span className="rounded-full bg-surface px-2 py-0.5 font-semibold">{a}</span></span>)}
           </div>
           {plan.situation.sales && <div className="mt-3 rounded-[12px] p-3 text-[13px]" style={tint("#f2994a", 10)}><b>Vraagt de klant meteen naar de prijs?</b> “{PARK}”</div>}
           <div className="mt-3 rounded-[12px] bg-surface p-3 text-[13px] text-ink-soft"><b>Waarom zo?</b> Met een korte afspraak vooraf (wat we bespreken, en dat je eerlijk zegt als iets niet past) leid jij het gesprek. Wie eerst vraagt, weet welke punten voor deze klant tellen.</div>
-          <Button className="mt-4" variant="primary" onClick={next}>Naar de vragen <ArrowRight className="h-4 w-4" /></Button>
         </Card>
         <div className="space-y-4">
           {plan.style ? (
@@ -473,12 +640,13 @@ function Facts({ q, onObjection }: { q: any; onObjection?: (k: string) => void }
   );
 }
 
-function Options({ q, a, onPick }: { q: any; a?: string; onPick: (v: string) => void }) {
+function Options({ q, a, onPick, numbered }: { q: any; a?: string; onPick: (v: string) => void; numbered?: boolean }) {
   return (
     <div className="flex flex-wrap gap-1.5">
-      {q.options.map((o: any) => (
+      {q.options.map((o: any, i: number) => (
         <button key={o.value} onClick={() => onPick(a === o.value ? "" : o.value)}
-          className={cn("rounded-[10px] px-3 py-1.5 text-[13px] font-semibold ring-1", a === o.value ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-surface")}>{o.label}</button>
+          className={cn("rounded-[10px] px-3 py-1.5 text-[13px] font-semibold ring-1", a === o.value ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-surface")}>
+          {numbered && i < 9 && <span className={cn("mr-1.5 text-[11px] font-bold", a === o.value ? "opacity-70" : "text-ink-faint")}>{i + 1}</span>}{o.label}</button>
       ))}
     </div>
   );
@@ -498,7 +666,7 @@ function OptionNote({ q, a }: { q: any; a?: string }) {
   return o?.note ? <div className="mt-2 flex gap-1.5 text-[12.5px] font-semibold text-[#9a6300]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{o.note}</div> : null;
 }
 
-function CoreQuestion({ q, a, onPick, onObjection, showTip }: { q: any; a?: string; onPick: (v: string) => void; onObjection?: (k: string) => void; showTip: boolean }) {
+function CoreQuestion({ q, a, onPick, onObjection, showTip, numbered }: { q: any; a?: string; onPick: (v: string) => void; onObjection?: (k: string) => void; showTip: boolean; numbered?: boolean }) {
   const opt = q.options.find((o: any) => o.value === a);
   const tag = q.tag === "kans" ? { t: "kans", c: "#00775f" } : q.tag === "risico" ? { t: "let op", c: "#c0332b" } : null;
   return (
@@ -515,7 +683,7 @@ function CoreQuestion({ q, a, onPick, onObjection, showTip }: { q: any; a?: stri
       </div>
       <div className="mt-3 rounded-[12px] bg-surface p-3">
         <div className="mb-1.5 text-[12.5px] font-semibold text-ink-muted">Wat hoor je? <span className="font-normal">(of vraag: “{q.q}”)</span></div>
-        <Options q={q} a={a} onPick={onPick} />
+        <Options q={q} a={a} onPick={onPick} numbered={numbered} />
         <OptionNote q={q} a={a} />
       </div>
       {opt && opt.relevant && (
@@ -550,7 +718,7 @@ function SmallQuestion({ q, a, onPick, onObjection }: { q: any; a?: string; onPi
   );
 }
 
-function Priorities({ meta, top, toggle, suggest }: { meta: any; top: string[]; toggle: (k: string) => void; suggest: string[] }) {
+function Priorities({ meta, top, toggle, suggest, numbered }: { meta: any; top: string[]; toggle: (k: string) => void; suggest: string[]; numbered?: boolean }) {
   const [why, setWhy] = React.useState(0);
   const sel = top.map((k) => meta.priorities.find((p: any) => p.key === k)).filter(Boolean);
   return (
@@ -558,12 +726,12 @@ function Priorities({ meta, top, toggle, suggest }: { meta: any; top: string[]; 
       <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Target className="h-5 w-5 text-[#e0a800]" /> Wat vindt de klant het belangrijkst?</div>
       <p className="mb-2 text-[13.5px]">“Als u drie dingen mag noemen die uw verzekering echt goed moet regelen: welke zijn dat?”</p>
       <div className="flex flex-wrap gap-1.5">
-        {meta.priorities.map((p: any) => {
+        {meta.priorities.map((p: any, n: number) => {
           const i = top.indexOf(p.key);
           return (
             <button key={p.key} onClick={() => toggle(p.key)} aria-pressed={i >= 0}
               className={cn("rounded-full px-3 py-1 text-[12.5px] font-semibold ring-1", i >= 0 ? "bg-[#e0a800] text-ink ring-[#e0a800]" : suggest.includes(p.key) ? "bg-white ring-2 ring-[#e0a800]" : "bg-white text-ink-muted ring-line hover:text-ink")}>
-              {i >= 0 ? `${i + 1}. ` : ""}{p.label}{suggest.includes(p.key) && i < 0 ? " · uit antwoord" : ""}
+              {numbered && i < 0 && n < 9 && <span className="mr-1.5 text-[11px] font-bold text-ink-faint">{n + 1}</span>}{i >= 0 ? `${i + 1}. ` : ""}{p.label}{suggest.includes(p.key) && i < 0 ? " · uit antwoord" : ""}
             </button>
           );
         })}
@@ -610,24 +778,142 @@ function Summary({ text, next }: { text: string; next?: () => void }) {
   );
 }
 
-function Discover({ data, meta, answers, setAnswers, onObjection, next, phone, top, togglePrio, suggestPrio, prevents, asked, setAsked, trialClose }: { data: any; meta: any; answers: Answers; setAnswers: (a: Answers) => void; onObjection?: (k: string) => void; next?: () => void; phone?: boolean; top: string[]; togglePrio: (k: string) => void; suggestPrio: string[]; prevents: string[]; asked: string[]; setAsked: (a: string[]) => void; trialClose?: string | null }) {
+type DiscoverProps = { data: any; meta: any; answers: Answers; setAnswers: (a: Answers) => void; onObjection?: (k: string) => void; next?: () => void; phone?: boolean; top: string[]; togglePrio: (k: string) => void; suggestPrio: string[]; prevents: string[]; asked: string[]; setAsked: (a: string[]) => void; trialClose?: string | null;
+  all: boolean; setAll: (v: boolean) => void; step: Step | null; summary: string; markSaid: (k: string) => void; skip: (k: string) => void; resetSkipped: () => void };
+
+function Discover(props: DiscoverProps) {
+  const { data, answers, setAnswers, all, setAll } = props;
   const done = Object.values(answers).filter(Boolean).length;
+  const pct = Math.round((100 * done) / Math.max(1, data.questions.length));
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-muted">
+          <span className="shrink-0 tabular">{done} van {data.questions.length} bekend{done ? <button className="ml-2 font-semibold text-accent hover:underline" onClick={() => setAnswers({})}>opnieuw</button> : null}</span>
+          <Segmented value={all ? "alle" : "een"} onChange={(v) => setAll(v === "alle")} options={[{ value: "een", label: "Eén vraag tegelijk" }, { value: "alle", label: "Alle vragen" }]} />
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Wat weet je al"><div className="h-full rounded-full bg-[#00866f] transition-all" style={{ width: `${pct}%` }} /></div>
+      </div>
+      {all ? <DiscoverAll {...props} /> : <DiscoverFocus {...props} />}
+    </div>
+  );
+}
+
+/** Eén vraag tegelijk: de coach kiest de volgende stap; 1–9 kiest een antwoord, Enter gaat verder, N slaat over. */
+function DiscoverFocus({ data, meta, answers, setAnswers, onObjection, next, top, togglePrio, suggestPrio, asked, setAsked, trialClose, step, summary, markSaid, skip, resetSkipped }: DiscoverProps) {
+  const [pin, setPin] = React.useState<string | null>(null);    // net beantwoorde vraag blijft staan voor implicatie en nut
+  const pinned = pin ? data.questions.find((q: any) => q.key === pin) : null;
+  const cur: Step | null = pinned ? { kind: "q", q: pinned } : step;
+  const pick = (q: any, v: string) => {
+    setAnswers({ ...answers, [q.key]: v });
+    const o = q.options.find((x: any) => x.value === v);
+    setPin(o && (o.relevant || o.note) ? q.key : null);
+  };
+  const advance = () => {
+    if (!cur) return;
+    if (cur.kind === "q") { if (pin) setPin(null); else skip(cur.q.key); }
+    else if (cur.kind === "prio") markSaid("prio");
+    else if (cur.kind === "prevent") setAsked([...asked, cur.p.key]);
+    else if (cur.kind === "summary") markSaid("summary");
+    else if (cur.kind === "trial") markSaid("trial");
+    else if (cur.kind === "done") next?.();
+  };
+  const skipNow = () => {
+    if (!cur) return;
+    if (cur.kind === "q") { setPin(null); if (!answers[cur.q.key]) skip(cur.q.key); }
+    else if (cur.kind === "prevent") skip(`prevent:${cur.p.key}`);
+    else if (cur.kind !== "done") advance();
+  };
+  React.useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || t?.closest("input, textarea, select, [role=dialog], [contenteditable=true]")) return;
+      if (!cur) return;
+      if (/^[1-9]$/.test(e.key)) {
+        const i = Number(e.key) - 1;
+        if (cur.kind === "q" && cur.q.options[i]) { e.preventDefault(); pick(cur.q, cur.q.options[i].value); }
+        else if (cur.kind === "prio" && meta.priorities[i]) { e.preventDefault(); togglePrio(meta.priorities[i].key); }
+      } else if (e.key === "Enter") { e.preventDefault(); advance(); }
+      else if (e.key.toLowerCase() === "n") { e.preventDefault(); skipNow(); }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  });
+  const answered = data.questions.filter((q: any) => answers[q.key]);
+  const keyHint = (k: string) => <kbd className="ml-1 rounded bg-surface px-1 text-[11px] font-bold text-ink-muted">{k}</kbd>;
+  const bar = (primary: string, opts: { skip?: boolean } = {}) => (
+    <div className="mt-4 flex flex-wrap items-center gap-2">
+      <Button variant="primary" onClick={advance}>{primary} <CornerDownLeft className="h-4 w-4 opacity-70" /></Button>
+      {opts.skip !== false && <Button variant="ghost" icon={<SkipForward className="h-4 w-4" />} onClick={skipNow}>Overslaan{keyHint("N")}</Button>}
+    </div>
+  );
+  return (
+    <div className="space-y-3">
+      {!cur ? <Loading /> : cur.kind === "q" ? (
+        <div>
+          <CoreQuestion q={cur.q} a={answers[cur.q.key]} onPick={(v) => pick(cur.q, v)} onObjection={onObjection} showTip numbered />
+          {bar(answers[cur.q.key] ? "Volgende vraag" : "Volgende (zonder antwoord)")}
+        </div>
+      ) : cur.kind === "prio" ? (
+        <div>
+          <Priorities meta={meta} top={top} toggle={togglePrio} suggest={suggestPrio} numbered />
+          {bar(top.length ? "Verder" : "Later vragen")}
+        </div>
+      ) : cur.kind === "prevent" ? (
+        <Card className="p-5" style={tint("#f2994a", 9)}>
+          <div className="mb-1 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide"><ShieldCheck className="h-4 w-4" /> Voorkom later ‘{cur.p.label}’</div>
+          <p className="text-[16px] font-semibold leading-relaxed">“{cur.p.q}”</p>
+          <p className="mt-1 text-[12.5px] opacity-80">{cur.p.why}</p>
+          {bar("Gevraagd")}
+        </Card>
+      ) : cur.kind === "summary" ? (
+        <Card className="p-5">
+          <div className="mb-1 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint"><Quote className="h-4 w-4 text-[#00866f]" /> Vat samen (de S van LSD)</div>
+          <p className="text-[16px] font-semibold leading-relaxed">“{summary}”</p>
+          {bar("Klopt: verder", { skip: false })}
+        </Card>
+      ) : cur.kind === "trial" ? (
+        <Card className="p-5" style={tint("#00866f", 8)}>
+          <div className="mb-1 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide"><Flag className="h-4 w-4" /> Proefafsluiting</div>
+          <p className="text-[16px] font-semibold leading-relaxed">“{trialClose}”</p>
+          <p className="mt-1 text-[12.5px]">Twijfelt de klant? Vraag waarover, en ga daar eerst op in.</p>
+          {bar("Verder", { skip: false })}
+        </Card>
+      ) : (
+        <Card className="p-5">
+          <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Check className="h-5 w-5 text-[#00866f]" /> Je weet genoeg om te vergelijken</div>
+          {summary && <p className="text-[14.5px] text-ink-soft">“{summary}”</p>}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="primary" onClick={next}>Naar vergelijken <ArrowRight className="h-4 w-4" /></Button>
+            <Button variant="ghost" onClick={resetSkipped}>Overgeslagen vragen alsnog</Button>
+          </div>
+        </Card>
+      )}
+      {answered.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+          <span className="font-bold text-ink-faint">Gehoord:</span>
+          {answered.map((q: any) => (
+            <button key={q.key} onClick={() => setPin(q.key)} title={`Wijzigen: ${q.q}`} className={cn("rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-line hover:bg-surface", pin === q.key && "ring-2 ring-[#00866f]")}>
+              {q.options.find((o: any) => o.value === answers[q.key])?.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <Technique t={data.technique} />
+    </div>
+  );
+}
+
+function DiscoverAll({ data, meta, answers, setAnswers, onObjection, next, phone, top, togglePrio, suggestPrio, prevents, asked, setAsked, trialClose }: DiscoverProps) {
   const pick = (k: string) => (v: string) => setAnswers({ ...answers, [k]: v });
   const core = data.questions.filter((q: any) => data.core.includes(q.key));
   const rest = data.questions.filter((q: any) => !data.core.includes(q.key));
   const coreDone = core.filter((q: any) => answers[q.key]).length;
   const prioLabels = top.map((k) => meta.priorities.find((p: any) => p.key === k)?.label.toLowerCase()).filter(Boolean) as string[];
-  const pct = Math.round((100 * done) / Math.max(1, data.questions.length));
   return (
     <div className="space-y-4">
       <Technique t={data.technique} />
-      <div>
-        <div className="mb-1 flex items-center justify-between text-[13px] text-ink-muted">
-          <span>{data.note}</span>
-          <span className="shrink-0 tabular">{done} van {data.questions.length} bekend{done ? <button className="ml-2 font-semibold text-accent hover:underline" onClick={() => setAnswers({})}>opnieuw</button> : null}</span>
-        </div>
-        <div className="h-2 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Wat weet je al"><div className="h-full rounded-full bg-[#00866f] transition-all" style={{ width: `${pct}%` }} /></div>
-      </div>
+      <p className="text-[13px] text-ink-muted">{data.note}</p>
       <Priorities meta={meta} top={top} toggle={togglePrio} suggest={suggestPrio} />
       <PreventHints items={mergePrevent(data.prevent, prevents, meta.prevent)} phase="ontdekken" asked={asked} setAsked={setAsked} />
       <div>
@@ -662,17 +948,11 @@ function Discover({ data, meta, answers, setAnswers, onObjection, next, phone, t
 // ---------------------------------------------------------------- 3. vergelijken
 function Compare({ ctx, cname, onObjection, phone }: { ctx: any; cname: string; onObjection: (k: string) => void; phone?: boolean }) {
   const [full, setFull] = React.useState(false);
-  const cmp = useQuery({ queryKey: ["sales-compare", ctx.pid, ctx.vehicle, ctx.persona], queryFn: () => api.get(`/sales/compare/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }) });
+  const [moreSc, setMoreSc] = React.useState(false);
+  const cmp = useCompare(ctx);
   const sc = useQuery({ queryKey: ["sales-scen", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip], queryFn: () => api.get(`/sales/scenarios/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined }) });
   if (!cmp.data) return <Loading />;
-  const skip = new Set<string>((ctx.skip || "").split(",").filter(Boolean));
-  const rel = new Set<string>((ctx.relevant || "").split(",").filter(Boolean));
-  const prioFeat = new Set<string>();
-  // top 3 van de klant weegt het zwaarst
-  for (const k of (ctx.top || "").split(",").filter(Boolean)) (PRIO_FEATURES[k] || []).forEach((f) => prioFeat.add(f));
-  const score = (x: any) => (prioFeat.has(x.key) ? 2 : 0) + (rel.has(x.key) ? 1 : 0);
-  const sortRel = (xs: any[]) => xs.filter((x) => !skip.has(x.key) && x.weight > 0).sort((a, b) => score(b) - score(a));
-  const pro = sortRel(cmp.data.vetera_better), con = sortRel(cmp.data.competitor_better);
+  const { pro, con, rel, skip, prio: prioFeat } = rankPoints(ctx, cmp.data);
   const name = ctx.market ? "meeste verzekeraars" : cname;
   return (
     <div className="space-y-5">
@@ -691,7 +971,7 @@ function Compare({ ctx, cname, onObjection, phone }: { ctx: any; cname: string; 
         <p className="mb-3 text-[12.5px] text-ink-muted">{sc.data?.note}</p>
         {!sc.data ? <Loading /> : !sc.data.scenarios.length ? <p className="text-[13px] text-ink-muted">Nog te weinig bekend voor een voorbeeld.</p> : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {sc.data.scenarios.slice(0, 6).map((s: any) => (
+            {[...sc.data.scenarios].sort((a: any, b: any) => Number(!!b.relevant) - Number(!!a.relevant)).slice(0, moreSc ? 6 : 1).map((s: any) => (
               <div key={s.key} className={cn("rounded-[14px] p-4 ring-1 ring-line", !s.relevant && "opacity-60")}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="text-[14.5px] font-bold">{s.title}</div>
@@ -709,6 +989,7 @@ function Compare({ ctx, cname, onObjection, phone }: { ctx: any; cname: string; 
             ))}
           </div>
         )}
+        {sc.data && sc.data.scenarios.length > 1 && <button onClick={() => setMoreSc(!moreSc)} className="mt-3 text-[12.5px] font-semibold text-accent hover:underline">{moreSc ? "Minder" : `Meer schadeverhalen (${Math.min(6, sc.data.scenarios.length) - 1})`}</button>}
       </Card>
       </>}
     </div>
@@ -723,12 +1004,13 @@ const PRIO_FEATURES: Record<string, string[]> = {
 };
 
 function PointList({ title, color, items, name, rel, prio, onObjection, empty }: { title: string; color: string; items: any[]; name: string; rel: Set<string>; prio: Set<string>; onObjection: (k: string) => void; empty: string }) {
+  const [all, setAll] = React.useState(false);
   return (
     <Card className="p-5">
       <div className="mb-3 text-[15px] font-extrabold" style={{ color }}>{title}</div>
       {!items.length ? <p className="text-[13px] text-ink-muted">{empty}</p> : (
         <ul className="space-y-2.5">
-          {items.slice(0, 6).map((x) => (
+          {items.slice(0, all ? 12 : 3).map((x) => (
             <li key={x.key} className="text-[13.5px]">
               <div className="flex flex-wrap items-center gap-1.5 font-bold">{x.feature}
                 {prio.has(x.key) && <span className="rounded-full px-1.5 text-[10.5px] font-bold" style={tint("#e0a800", 18)}>top 3</span>}
@@ -744,6 +1026,7 @@ function PointList({ title, color, items, name, rel, prio, onObjection, empty }:
           ))}
         </ul>
       )}
+      {items.length > 3 && <button onClick={() => setAll(!all)} className="mt-3 text-[12.5px] font-semibold text-accent hover:underline">{all ? "Alleen de belangrijkste 3" : `Alle ${Math.min(12, items.length)} tonen`}</button>}
     </Card>
   );
 }
@@ -893,14 +1176,15 @@ function ObjectionAnswer({ a, pid, situation }: { a: any; pid: number; situation
 
 // ---------------------------------------------------------------- 5. afsluiten
 function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: boolean }) {
-  const { data } = useQuery({ queryKey: ["sales-close", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip, ctx.relevant, ctx.top, ctx.situation], queryFn: () => api.get(`/sales/closing/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined, relevant: ctx.relevant || undefined, priorities: ctx.top || undefined, situation: ctx.situation || undefined }) });
+  const { data } = useClosing(ctx);
   const menu = useQuery({ queryKey: ["sales-menu", ctx.pid, ctx.vehicle, ctx.persona], queryFn: () => api.get(`/sales/objections/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }) });
   const [me] = useMyName();
   const [mail, setMail] = React.useState(""), [adv, setAdv] = React.useState(me);
   const [attach, setAttach] = React.useState(true);
   const [warn, setWarn] = React.useState<any[]>([]);
   const [rec, setRec] = React.useState<{ objection: string; argument: string; outcome: string }>({ objection: "", argument: "", outcome: "" });
-  const [saved, setSaved] = React.useState(false);
+  const [savedId, setSavedId] = React.useState<number | null>(null);
+  const [tune, setTune] = React.useState(false);
   const ATTACH = "In de bijlage vindt u een overzicht van wat voor u belangrijk is, met de voorwaarden naast elkaar.\n\n";
   React.useEffect(() => { if (data) setMail(data.mail.replace("Ik stuur de polisvoorwaarden mee", (attach ? ATTACH : "") + "Ik stuur de polisvoorwaarden mee")); }, [data]); // eslint-disable-line
   const toggleAttach = (v: boolean) => { setAttach(v); setMail((m) => (v ? (m.includes(ATTACH) ? m : m.replace("Ik stuur de polisvoorwaarden mee", ATTACH + "Ik stuur de polisvoorwaarden mee")) : m.replace(ATTACH, ""))); };
@@ -908,33 +1192,50 @@ function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: 
   React.useEffect(() => { setRec((r) => ({ ...r, objection: r.objection || used[used.length - 1] || "" })); }, [used]);
   React.useEffect(() => { const t = setTimeout(() => { if (mail) api.post<any[]>("/sales/tone", { text: mail, situation: ctx.situation }).then(setWarn).catch(() => {}); }, 400); return () => clearTimeout(t); }, [mail, ctx.situation]);
   const ai = useAiAction("/ai/followup-mail", { onDone: (r: any) => { setMail(r.body); toast.success("Herschreven; controleer de tekst"); } });
-  if (!data) return <Loading />;
   const filled = mail.split("{adviseur}").join(adv || "{adviseur}");
   const copy = async () => { try { await navigator.clipboard.writeText(filled); toast.success("Gekopieerd; vul de naam van de klant in je mailprogramma in"); } catch { toast.error("Kopiëren lukt niet in deze browser"); } };
-  const save = async () => {
-    try { await api.post("/sales/record", { provider_id: ctx.pid || undefined, situation: ctx.situation, style: ctx.style || undefined, ...rec, adviser: me || undefined }); setSaved(true); toast.success("Vastgelegd; zo leert het team wat werkt"); } catch (e: any) { toast.error(e.message); }
+  // Eén klik: afloop vastleggen met het laatst besproken bezwaar, de situatie en de koopstijl. Daarna kun je nog bijstellen.
+  const save = async (patch: Partial<typeof rec>) => {
+    const r = { ...rec, ...patch };
+    setRec(r);
+    try {
+      if (savedId) { await api.patch(`/insights/mentions/${savedId}`, { outcome: r.outcome, argument: r.argument || undefined }); toast.success("Bijgewerkt"); return; }
+      const m = await api.post<any>("/sales/record", { provider_id: ctx.pid || undefined, situation: ctx.situation, style: ctx.style || undefined, ...r, adviser: me || undefined });
+      setSavedId(m.id); toast.success("Vastgelegd; zo leert het team wat werkt");
+    } catch (e: any) { toast.error(e.message); }
   };
   const label = (k: string) => menu.data?.fixed.find((o: any) => o.key === k)?.label || menu.data?.features.find((o: any) => o.key === k)?.label || k;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.3fr]">
       <div className="space-y-4">
+        {(!ctx.top || sensitive || !data) && (
+          <p className="rounded-[12px] bg-surface p-3 text-[12.5px] text-ink-muted">
+            {!data ? "Nog geen afsluitzinnen: er is te weinig vastgelegd om te vergelijken." : sensitive ? "Rustig afronden: de afsluitzinnen staan in de balk bovenaan, zonder druk." : "Tip: met de top 3 van de klant (Ontdekken) verwijst de afsluitzin bovenaan terug naar wat de klant zelf het belangrijkst vond."}
+          </p>
+        )}
         <Card className="p-5">
-          <div className="mb-2 text-[15px] font-extrabold">{sensitive ? "Rustig afronden" : "Vraag om de volgende stap"}</div>
-          {!ctx.top && <p className="mb-2 text-[12.5px] text-ink-muted">Tip: met de top 3 van de klant (Ontdekken) verwijst de afsluiting terug naar wat de klant zelf het belangrijkst vond.</p>}
-          <ul className="space-y-2">{data.suggestions.map((s: string, i: number) => <li key={i} className={cn("rounded-[12px] px-3 py-2 text-[14px]", i === 0 && ctx.top ? "font-semibold ring-1 ring-[#e0a800]" : "bg-surface")}>“{s}”</li>)}</ul>
-        </Card>
-        <Card className="p-5">
-          <div className="mb-2 text-[15px] font-extrabold">Hoe liep het af?</div>
-          <div className="space-y-3 text-[13px]">
-            <div><div className="mb-1 font-semibold">Belangrijkste bezwaar</div>
-              <div className="flex flex-wrap gap-1.5">{[...new Set([...used, "prijs", "loyaliteit", "nadenken"])].slice(0, 7).map((k) => <Pick key={k} on={rec.objection === k} onClick={() => setRec({ ...rec, objection: k })}>{label(k)}</Pick>)}</div></div>
-            <div><div className="mb-1 font-semibold">Argument dat je gebruikte</div>
-              <div className="flex flex-wrap gap-1.5">{[...data.points, "prijs", "geen"].map((k: string) => <Pick key={k} on={rec.argument === k} onClick={() => setRec({ ...rec, argument: k })}>{k === "prijs" ? "Prijs" : k === "geen" ? "Geen" : label(`kenmerk:${k}`)}</Pick>)}</div></div>
-            <div><div className="mb-1 font-semibold">Afloop</div>
-              <div className="flex flex-wrap gap-1.5">{[["behouden", "Kiest Vetera"], ["verloren", "Blijft / gaat elders"], ["onbekend", "Nog open"]].map(([k, l]) => <Pick key={k} on={rec.outcome === k} onClick={() => setRec({ ...rec, outcome: k })}>{l}</Pick>)}</div></div>
-            <Button variant="primary" disabled={!rec.outcome || saved} onClick={save}>{saved ? "Vastgelegd" : "Vastleggen"}</Button>
-            <p className="text-[11.5px] text-ink-muted">Alleen situatie, koopstijl, bezwaar, argument en afloop. Geen naam, offerte of andere klantgegevens.{me ? ` Telt mee in jouw voortgang (${me}).` : ""}</p>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[15px] font-extrabold">Hoe liep het af?</span>
+            <button onClick={() => setTune(!tune)} className="text-[12.5px] font-semibold text-accent hover:underline" aria-expanded={tune}>{tune ? "Minder" : "Aanpassen"}</button>
           </div>
+          <div className="grid grid-cols-3 gap-2">
+            {([["behouden", "Kiest Vetera", "#00775f"], ["verloren", "Elders", "#c0332b"], ["onbekend", "Nog open", "#6f6c88"]] as const).map(([k, l, c]) => (
+              <button key={k} onClick={() => save({ outcome: k })} aria-pressed={rec.outcome === k}
+                className={cn("rounded-[12px] px-2 py-3 text-[14px] font-bold ring-1 transition-colors", rec.outcome === k ? "text-white" : "bg-white ring-line hover:bg-surface")}
+                style={rec.outcome === k ? { background: c, boxShadow: `0 0 0 1px ${c}` } : undefined}>{l}</button>
+            ))}
+          </div>
+          <p className="mt-2 text-[12px] text-ink-muted">{savedId ? "Vastgelegd. " : ""}Bezwaar: <b>{rec.objection ? label(rec.objection) : "geen"}</b>{rec.argument ? <> · argument: <b>{rec.argument === "prijs" ? "Prijs" : rec.argument === "geen" ? "Geen" : label(`kenmerk:${rec.argument}`)}</b></> : null}</p>
+          {tune && (
+            <div className="mt-3 space-y-3 text-[13px]">
+              <div><div className="mb-1 font-semibold">Belangrijkste bezwaar</div>
+                <div className="flex flex-wrap gap-1.5">{[...new Set([...used, "prijs", "loyaliteit", "nadenken"])].slice(0, 7).map((k) => <Pick key={k} on={rec.objection === k} onClick={() => setRec({ ...rec, objection: k })}>{label(k)}</Pick>)}</div></div>
+              <div><div className="mb-1 font-semibold">Argument dat je gebruikte</div>
+                <div className="flex flex-wrap gap-1.5">{[...(data?.points || []), "prijs", "geen"].map((k: string) => <Pick key={k} on={rec.argument === k} onClick={() => (savedId ? save({ argument: k }) : setRec({ ...rec, argument: k }))}>{k === "prijs" ? "Prijs" : k === "geen" ? "Geen" : label(`kenmerk:${k}`)}</Pick>)}</div></div>
+              {savedId && <p className="text-[11.5px] text-ink-muted">Het bezwaar staat al vast; afloop en argument kun je nog wijzigen.</p>}
+            </div>
+          )}
+          <p className="mt-2 text-[11.5px] text-ink-muted">Alleen situatie, koopstijl, bezwaar, argument en afloop. Geen naam, offerte of andere klantgegevens.{me ? ` Telt mee in jouw voortgang (${me}).` : ""}</p>
         </Card>
         <Card className="p-5">
           <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><FileText className="h-5 w-5 text-[#2a78d6]" /> Klantvergelijking (A4)</div>
@@ -946,7 +1247,7 @@ function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: 
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="text-[15px] font-extrabold">Vervolgmail</div>
           <div className="flex gap-2">
-            {ai.allowed && ctx.pid ? <Button size="sm" variant="ghost" icon={<Sparkles className="h-3.5 w-3.5" />} loading={ai.busy} onClick={() => ai.start({ provider_id: ctx.pid, vehicle: ctx.vehicle, keys: data.points, draft: mail })}>Vriendelijker (AI)</Button> : null}
+            {ai.allowed && ctx.pid ? <Button size="sm" variant="ghost" icon={<Sparkles className="h-3.5 w-3.5" />} loading={ai.busy} onClick={() => ai.start({ provider_id: ctx.pid, vehicle: ctx.vehicle, keys: data?.points || [], draft: mail })}>Vriendelijker (AI)</Button> : null}
             <Button size="sm" variant="primary" icon={<Copy className="h-3.5 w-3.5" />} onClick={copy}>Kopiëren</Button>
           </div>
         </div>
@@ -959,7 +1260,7 @@ function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: 
         {warn.length > 0 ? (
           <div className="mt-2 space-y-1">{warn.map((w, i) => <div key={i} className="flex gap-1.5 text-[12.5px] font-semibold text-[#9a6300]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w.match ? <>‘{w.match}’: </> : null}{w.why}</div>)}</div>
         ) : <div className="mt-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-[#00775f]"><Check className="h-3.5 w-3.5" /> Toon gecontroleerd: feitelijk, zonder garanties of negatieve uitspraken</div>}
-        <p className="mt-2 text-[11.5px] text-ink-muted">{data.note}</p>
+        {data && <p className="mt-2 text-[11.5px] text-ink-muted">{data.note}</p>}
       </Card>
       {ai.dialog}
     </div>

@@ -399,3 +399,36 @@ Instellingen.
 - **Tests:** `tests/test_conversation.py` (catalogus, lagen per situatie, marktmodus voor alle routes, plan, signalen,
   samenvatting, terugverwijzen naar de top 3, vastleggen zonder concurrent, scripts per situatie, gevoelige toetscontrole,
   stijlquiz) en de e2e-test van de coach.
+
+## Rustiger gespreksscherm
+- **Klantregel**: situatie, verzekeraar, voertuig, koopstijl, klant, klanttype en top 3 als korte labels op één regel.
+  ‘Wijzig’ toont de keuzelijsten. Een voorstel uit een antwoord (bijv. ‘Koopstijl Prijsjager?’) neem je over met één klik.
+  ‘De klant zegt’ blijft altijd zichtbaar.
+- **Zeg nu**: een vaste balk met één zin om nu te zeggen:
+  - bij Opening de openingszin;
+  - bij Vergelijken de drie sterkste punten voor deze klant en één eerlijk punt (‘Volgende punt’);
+  - bij Afsluiten de afsluitzinnen.
+  
+  Na het laatste punt stelt de balk de volgende stap voor.
+- **Eén vraag tegelijk** (standaard bij Ontdekken). De coach kiest steeds de volgende stap:
+  1. eerst de kernvragen;
+  2. na twee antwoorden de top 3;
+  3. op tijd een vraag om een bezwaar vóór te zijn;
+  4. dan samenvatten en de proefafsluiting;
+  5. daarna de overige vragen, te beginnen bij de lagen waar nog niets over bekend is.
+  
+  Sneltoetsen: 1–9 kiest een antwoord, Enter gaat verder, N slaat over. Klik op een antwoord onder ‘Gehoord’ om het te wijzigen.
+  ‘Alle vragen’ toont het oude overzicht; die keuze wordt onthouden.
+- **Rode draad** toont kort wat nu moet, de top 3, het eerstvolgende bezwaar om vóór te zijn en de signalen. ‘Meer’ toont het
+  situatieprofiel, alle bezwaren en de eerlijke punten.
+- **Vergelijken** toont per kant de drie belangrijkste punten (‘Alle n tonen’) en één schadeverhaal (‘Meer schadeverhalen’).
+- **Afloop in één klik**: Kiest Vetera / Elders / Nog open legt meteen vast met het laatst besproken bezwaar, de situatie en de
+  koopstijl. Via ‘Aanpassen’ kies je een ander bezwaar of argument. Een gewijzigde afloop werkt de vastlegging bij.
+- **Gesprek overleeft verversen**: antwoorden en afgevinkte punten blijven bewaard. Dat gebeurt alleen in dit browsertabblad
+  (sessionStorage) en gaat nooit naar de server. Het verdwijnt bij ‘Nieuw gesprek’, bij het sluiten van het tabblad en na 2 uur.
+- **Sneltoetsen**:
+  - ←/→ of 1–5: stap;
+  - B: bezwaren;
+  - /: ‘De klant zegt’;
+  - S: samenvatting kopiëren;
+  - ?: overzicht van alle sneltoetsen.

@@ -175,12 +175,23 @@ test("gesprekscoach (alle fasen), oefenen en bezwaren-tab tonen zonder fouten", 
   await expect(page.getByRole("heading", { name: "Nieuw voertuig" })).toBeVisible();
   await expect(page.getByText(/Gefeliciteerd met uw aankoop/)).toBeVisible();                     // opening met agenda
   await expect(page.getByText("Rode draad")).toBeVisible();
+  await expect(page.getByLabel("Zeg nu")).toBeVisible();                                          // één zin om nu te zeggen
+  await expect(page.getByLabel("Huidige verzekeraar")).toHaveCount(0);                          // compacte klantregel
+  await page.getByRole("button", { name: "Wijzig" }).click();
+  await expect(page.getByLabel("Huidige verzekeraar")).toBeVisible();
   await page.getByRole("button", { name: /Ontdekken/ }).click();
+  await expect(page.getByRole("button", { name: "Overslaan N" })).toBeVisible();               // één vraag tegelijk
+  await page.keyboard.press("1");
+  await expect(page.getByText("Gehoord:")).toBeVisible();
+  await page.reload();                                                                           // gesprek overleeft verversen
+  await expect(page.getByText("Gehoord:")).toBeVisible();
+  await page.getByRole("button", { name: "Alle vragen" }).click();
+  await page.getByRole("button", { name: "opnieuw" }).click();
   await page.getByRole("button", { name: "Hulp bij pech" }).click();                              // top 3
   await expect(page.getByText(/Waarom is dat voor u belangrijk/).first()).toBeVisible();          // waarom-ladder
   await expect(page.getByText(/Voorkom later/).first()).toBeVisible();
   await expect(page.getByText(/Hoeveel kilometer rijdt u/).first()).toBeVisible();
-  await expect(page.getByText(/Vertelt u eens: hoe ziet een rijseizoen/)).toBeVisible();     // open vraag eerst
+  await expect(page.getByText(/Vertelt u eens: hoe ziet een rijseizoen/).first()).toBeVisible();     // open vraag eerst
   await page.getByRole("button", { name: "Meer dan 7.500" }).click();
   await expect(page.getByText(/laat hem de waarde zelf benoemen/)).toBeVisible();             // implicatie + nut
   await expect(page.getByText("“Als ik het goed begrijp: u rijdt meer dan 7.500 km per jaar en voor u telt vooral hulp bij pech. Klopt dat?”")).toBeVisible();
@@ -190,6 +201,9 @@ test("gesprekscoach (alle fasen), oefenen en bezwaren-tab tonen zonder fouten", 
   await page.getByLabel("De klant zegt").press("Enter");
   await expect(page.getByText(/Iemand beslist mee/)).toBeVisible();                              // signaal → rode draad
   await expect(page.getByLabel("Naam klant")).toHaveCount(0);                                    // nooit klantgegevens
+  await page.getByRole("button", { name: /Afsluiten/ }).click();
+  await page.getByRole("button", { name: "Kiest Vetera" }).click();                             // afloop in één klik
+  await expect(page.getByText(/Vastgelegd\. Bezwaar/)).toBeVisible();
   await page.goto("/oefenen");
   await expect(page.getByRole("heading", { name: "Oefenen" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Rollenspel (AI)" })).toHaveCount(0);   // adviseur: geen AI
