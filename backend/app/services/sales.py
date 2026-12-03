@@ -586,6 +586,7 @@ def compare(db: Session, provider_id: int | None, vehicle: str | None = "auto", 
     return {"competitor": C.name, "market": C.market, "note": MARKET_NOTE if C.market else None,
             "vetera_better": [row(x) for x in xs if x["verdict"] == "vetera"],
             "competitor_better": [row(x) for x in xs if x["verdict"] == "concurrent"],
+            "same": sum(1 for x in xs if x["verdict"] in ("gelijk", "anders")),
             "unknown": sum(1 for x in xs if x["verdict"] == "onbekend")}
 
 

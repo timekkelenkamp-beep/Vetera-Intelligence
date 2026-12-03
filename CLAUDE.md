@@ -62,6 +62,8 @@ de backend op http://127.0.0.1:3000.
   `Mention.situation/style`, `ObjectionScript.situation`. Router: `/sales/meta`, `/plan`, `/signals`, `/situation-stats`, `/compare/{pid}`.
   Frontend `SalesCoach.tsx`: klantregel + ‘Wijzig’, `SayNow`-balk, `nextStep` (één vraag tegelijk; `vi-alle-vragen`), afloop in één klik
   (PATCH `/insights/mentions/{id}`). Lopend gesprek alleen in sessionStorage `vi-gesprek` (2 uur, nooit naar de server).
+  Kleuren alleen via `COL` (groen Vetera / rood elders / blauw anders / grijs gelijk-onbekend / paars klant; legenda `LEGEND` in
+  `HelpPanel`, toets ?). Tekstschaal 12/13,5/15/16. Vergelijken = `CompareTable` (scorebalk via `compare.same/unknown`), bronnen via `Sources`.
 - `app/services/teamlead.py`: `worklist`, `weekly`, `vetera_priorities` (invulhulp). `app/services/ai_guard.py`: teamleidercode
   (`ai_code_hash`, nooit teruggeven in `/settings`); dependency op de ai-router en `/startpack/analyze`. Nieuwe AI-routes buiten
   de ai-router altijd `dependencies=[Depends(require_ai_code)]` geven. Frontend stuurt `X-AI-Code` uit sessionStorage

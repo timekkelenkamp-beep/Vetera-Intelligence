@@ -36,6 +36,8 @@ def test_market_mode_without_competitor(client):
         r = client.get(f"/api/sales/{path}")
         assert r.status_code == 200, path
         assert r.json()["market"] is True, path
+    cmp = client.get("/api/sales/compare/0").json()
+    assert isinstance(cmp["same"], int) and isinstance(cmp["unknown"], int)            # voor de scorebalk
 
 
 def test_plan_signals_and_summary(client):

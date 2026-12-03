@@ -179,6 +179,9 @@ test("gesprekscoach (alle fasen), oefenen en bezwaren-tab tonen zonder fouten", 
   await expect(page.getByLabel("Huidige verzekeraar")).toHaveCount(0);                          // compacte klantregel
   await page.getByRole("button", { name: "Wijzig" }).click();
   await expect(page.getByLabel("Huidige verzekeraar")).toBeVisible();
+  await page.keyboard.press("?");                                                                // uitleg: kleuren, sneltoetsen, vangrails
+  await expect(page.getByText("Wat de klant zegt of belangrijk vindt")).toBeVisible();
+  await page.getByRole("button", { name: "Uitleg sluiten" }).click();
   await page.getByRole("button", { name: /Ontdekken/ }).click();
   await expect(page.getByRole("button", { name: "Overslaan N" })).toBeVisible();               // één vraag tegelijk
   await page.keyboard.press("1");

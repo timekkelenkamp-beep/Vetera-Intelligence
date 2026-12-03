@@ -432,3 +432,29 @@ Instellingen.
   - /: ‘De klant zegt’;
   - S: samenvatting kopiëren;
   - ?: overzicht van alle sneltoetsen.
+
+## Overzichtelijker en vaste kleuren
+- **Vaste kleurbetekenis** in de hele gesprekscoach:
+  - groen = Vetera ruimer;
+  - rood = elders ruimer;
+  - blauw = anders geregeld;
+  - grijs = gelijk of nog onbekend;
+  - paars = wat de klant zegt of belangrijk vindt (top 3).
+
+  Er worden geen andere kleuren gebruikt. De legenda staat onder **?** (of het vraagteken-icoon). Daar staan ook de sneltoetsen
+  en de vangrails, die vroeger onderaan het scherm stonden.
+- **Vaste tekstschaal**: klein (12), tekst (13,5), kop (15), spreektekst (16), titel.
+- **Minder labels**: per vraag één korte regel (bijv. ‘hoort bij deze situatie · kans voor Vetera’); de uitleg verschijnt als je
+  erop wijst. Vraagtechniek en bezwaarstappen zijn neutraal genummerd in plaats van gekleurd.
+- **Vergelijken als tabel**: per kenmerk Vetera naast de ander, de ruimere kant licht gekleurd met een vinkje.
+  - Per regel staat één bronicoon (klik toont de bronnen van beide kanten) en een knop ‘Wat zeg ik?’.
+  - Bovenaan een scorebalk: Vetera ruimer / elders ruimer / gelijk of anders / onbekend. Er staat ook hoe het zit op wat deze klant
+    belangrijk vindt.
+  - ‘Prijs omrekenen’ is ingeklapt. Het staat open als prijs in de top 3 staat.
+- **Stappenbalk** met vinkjes bij bezochte stappen en een voortgangslijn.
+- **‘Zeg nu’** zet de kern vet, bijvoorbeeld wat Vetera dekt.
+- **Opening** is één kaart: hoe je het gesprek leidt, de koopstijl, en ‘Weet vooraf’ (sterk punt, eerlijk punt, wat je niet doet).
+- **Afsluiten** heeft twee kolommen: links de afloop en de klantvergelijking, rechts de vervolgmail. De mail verschijnt pas na ‘Mail maken’.
+- **Rode draad** zonder dubbele ‘Nu’: alleen de top 3, het bezwaar om vóór te zijn en de signalen.
+- **Laden en leeg**: rustige grijze balken tijdens het laden en een korte grijze uitleg als er niets is. De volgende vraag of zin
+  schuift zacht in; dat staat uit bij ‘minder beweging’ in het systeem.

@@ -2,7 +2,7 @@ import * as React from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MessageCircle, Search, ShieldCheck, Lightbulb, Scale, Flag, Copy, Sparkles, Check, AlertTriangle, Printer, ArrowRight, HelpCircle, Calculator, BookOpen, Smartphone, ChevronDown, Quote, FileText, Compass, Star, Target, ListChecks, Heart, RotateCcw, Hand, Pencil, SkipForward, CornerDownLeft } from "lucide-react";
+import { MessageCircle, Search, ShieldCheck, Lightbulb, Scale, Flag, Copy, Sparkles, Check, AlertTriangle, Printer, ArrowRight, HelpCircle, Calculator, BookOpen, Smartphone, ChevronDown, Quote, FileText, Compass, Star, Target, ListChecks, Heart, RotateCcw, Hand, Pencil, SkipForward, CornerDownLeft, Info, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ProviderLogo, SourceRef } from "@/components/common";
@@ -10,7 +10,7 @@ import { useMyName } from "@/lib/role";
 import { TalkCard } from "./Home";
 import { VehicleIcon, VEHICLE_LABEL } from "@/components/VehicleIcon";
 import { useAiAction } from "@/components/AiAction";
-import { Button, Card, Loading, PageHeader, Segmented } from "@/components/ui/primitives";
+import { Button, Card, PageHeader, Segmented } from "@/components/ui/primitives";
 
 type Answers = Record<string, string>;
 const PHASES = [
@@ -20,9 +20,16 @@ const PHASES = [
   { key: "bezwaren", label: "Bezwaren", icon: ShieldCheck },
   { key: "afsluiten", label: "Afsluiten", icon: Flag },
 ];
+/** Vaste kleurbetekenis in de hele coach (legenda onder ‘?’). Geen andere kleuren gebruiken. */
+const COL = { vetera: "#00775f", elders: "#c0332b", anders: "#2a78d6", neutraal: "#6f6c88", klant: "#7b5cf0" };
+const LEGEND: [string, string, string][] = [
+  [COL.vetera, "Groen", "Vetera is ruimer"], [COL.elders, "Rood", "Elders is ruimer (eerlijk benoemen)"],
+  [COL.anders, "Blauw", "Anders geregeld"], [COL.neutraal, "Grijs", "Gelijk of nog onbekend (onbekend ≠ niet verzekerd)"],
+  [COL.klant, "Paars", "Wat de klant zegt of belangrijk vindt"],
+];
 const VERDICT: Record<string, { label: string; color: string }> = {
-  vetera: { label: "Vetera ruimer", color: "#00775f" }, concurrent: { label: "elders ruimer", color: "#c0332b" },
-  gelijk: { label: "gelijk", color: "#6f6c88" }, anders: { label: "anders geregeld", color: "#2a78d6" }, onbekend: { label: "onbekend", color: "#9a6300" },
+  vetera: { label: "Vetera ruimer", color: COL.vetera }, concurrent: { label: "elders ruimer", color: COL.elders },
+  gelijk: { label: "gelijk", color: COL.neutraal }, anders: { label: "anders geregeld", color: COL.anders }, onbekend: { label: "onbekend", color: COL.neutraal },
 };
 const tint = (c: string, p = 12) => ({ background: `color-mix(in srgb, ${c} ${p}%, var(--mix-base))`, color: `color-mix(in srgb, ${c}, var(--mix-ink) var(--lift))` });
 const PARK = "Daar kom ik zeker op. Eerst wil ik weten wat bij u past; anders noem ik een bedrag dat straks niet klopt.";
@@ -57,12 +64,15 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   const [skipped, setSkipped] = React.useState<string[]>(saved0?.skipped || []);
   const [allQ, setAllQ] = React.useState(() => { try { return localStorage.getItem("vi-alle-vragen") === "1"; } catch { return false; } });
   const [edit, setEdit] = React.useState(false);
+  const [help, setHelp] = React.useState(false);
+  const [visited, setVisited] = React.useState<string[]>(saved0?.visited || []);
+  React.useEffect(() => { if (sit) setVisited((v) => (v.includes(phase) ? v : [...v, phase])); }, [phase, sit]);
   const firstPid = React.useRef(true);
   React.useEffect(() => { if (firstPid.current) { firstPid.current = false; return; } setObjKey(null); setUsed([]); }, [pid]);
   React.useEffect(() => {
     if (!sit) return;
-    try { sessionStorage.setItem(CONV_KEY, JSON.stringify({ s: sit, t: Date.now(), answers, asked, flags, said, skipped, used })); } catch { /* geen opslag: niets aan de hand */ }
-  }, [sit, answers, asked, flags, said, skipped, used]);
+    try { sessionStorage.setItem(CONV_KEY, JSON.stringify({ s: sit, t: Date.now(), answers, asked, flags, said, skipped, used, visited })); } catch { /* geen opslag: niets aan de hand */ }
+  }, [sit, answers, asked, flags, said, skipped, used, visited]);
   const toggleAll = (v: boolean) => { setAllQ(v); try { localStorage.setItem("vi-alle-vragen", v ? "1" : "0"); } catch { /* */ } };
   const markSaid = (k: string) => setSaid((s) => (s.includes(k) ? s : [...s, k]));
   const saysRef = React.useRef<HTMLInputElement>(null);
@@ -103,7 +113,7 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   const summary = disc.data ? summaryText(disc.data.questions, answers, prioLabels) : "";
   const step = disc.data && meta.data ? nextStep({ data: disc.data, meta: meta.data, answers, top, asked, said, skipped, prevents: derived.prevents, trialClose: plan.data?.trial_close, summary }) : null;
 
-  const clearConv = () => { setAnswers({}); setAsked([]); setFlags([]); setUsed([]); setSaid([]); setSkipped([]); setObjKey(null); try { sessionStorage.removeItem(CONV_KEY); } catch { /* */ } };
+  const clearConv = () => { setAnswers({}); setAsked([]); setFlags([]); setUsed([]); setSaid([]); setSkipped([]); setVisited([]); setObjKey(null); try { sessionStorage.removeItem(CONV_KEY); } catch { /* */ } };
   const openObjection = (k: string) => { setObjKey(k); setUsed((u) => (u.includes(k) ? u : [...u, k])); set({ fase: "bezwaren" }); };
   const start = (s: string, extra: Record<string, string | null> = {}) => { clearConv(); set({ s, fase: "opening", ...extra }); };
   const reset = () => { clearConv(); setParams(new URLSearchParams(vehicle !== "auto" ? { v: vehicle } : {}), { replace: true }); };
@@ -138,7 +148,8 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
         e.preventDefault();
         if (!summary) { toast("Nog niets om samen te vatten"); return; }
         navigator.clipboard?.writeText(summary).then(() => toast.success("Samenvatting gekopieerd"), () => toast(summary));
-      } else if (e.key === "?") { e.preventDefault(); toast("Sneltoetsen", { description: SHORTCUTS, duration: 9000 }); }
+      } else if (e.key === "?") { e.preventDefault(); setHelp((h) => !h); }
+      else if (e.key === "Escape" && help) setHelp(false);
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
@@ -151,6 +162,7 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
       {!phone && <Button variant="secondary" icon={<Smartphone className="h-4 w-4" />} onClick={() => window.open(telUrl(), "vetera-tel", "width=480,height=900")}>Telefoonstand</Button>}
       {sit && <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.open(spiekUrl(), "_blank")}>Gespreksplan</Button>}
       {sit && <Button variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={reset}>Nieuw gesprek</Button>}
+      {sit && <Button variant="ghost" icon={<HelpCircle className="h-4 w-4" />} onClick={() => setHelp(!help)} aria-expanded={help} aria-label="Uitleg" title="Uitleg: kleuren, sneltoetsen en vangrails (?)" />}
     </>
   );
   const vehicleSeg = <Segmented value={vehicle} onChange={(v) => set({ v: v === "auto" ? null : v })} options={["auto", "motor", "bromfiets"].map((v) => ({ value: v, label: <><VehicleIcon kind={v} className="h-4 w-4" />{phone ? null : VEHICLE_LABEL[v]}</> }))} />;
@@ -167,14 +179,14 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
             {vehicleSeg}
             {!phone && <span className="text-[12px] text-ink-faint">Toets <kbd className="rounded bg-surface px-1">1</kbd>–<kbd className="rounded bg-surface px-1">9</kbd> kiest een situatie</span>}
           </div>
-          {!meta.data ? <Loading /> : (
+          {!meta.data ? <Skel /> : (
             <div className={cn("grid gap-2", phone ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3")}>
               {meta.data.situations.map((s: any, i: number) => (
                 <button key={s.key} onClick={() => start(s.key)} title={s.goal}
                   className="flex items-start gap-3 rounded-[14px] bg-white px-3 py-3 text-left shadow-soft ring-1 ring-line transition-all hover:-translate-y-[1px] hover:shadow-lift">
                   <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface text-[12px] font-bold text-ink-muted">{i + 1}</span>
                   <span className="min-w-0">
-                    <span className="block text-[14.5px] font-bold">{s.label}</span>
+                    <span className="block text-[15px] font-bold">{s.label}</span>
                     <span className="block text-[12px] leading-snug text-ink-muted">{s.hint}</span>
                   </span>
                 </button>
@@ -189,8 +201,8 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   }
 
   const coachNotice = S?.sales === false
-    ? <Banner color="#2a78d6" icon={<Hand className="h-4 w-4" />}>Geen verkoopgesprek: luister, vat samen, los op of zet door. Niet gaan verkopen.</Banner>
-    : S?.sensitive ? <Banner color="#a14fd6" icon={<Heart className="h-4 w-4" />}>Gevoelig gesprek: geen verkoopdruk, geen ‘vandaag’, geen korting. De klant bepaalt het tempo.</Banner> : null;
+    ? <Banner color={COL.neutraal} icon={<Hand className="h-4 w-4" />}>Geen verkoopgesprek: luister, vat samen, los op of zet door. Niet gaan verkopen.</Banner>
+    : S?.sensitive ? <Banner color={COL.klant} icon={<Heart className="h-4 w-4" />}>Gevoelig gesprek: geen verkoopdruk, geen ‘vandaag’, geen korting. De klant bepaalt het tempo.</Banner> : null;
   const label = (xs: any[] | undefined, k: string) => xs?.find((x: any) => x.key === k)?.label;
   const title = `${S?.short || "Gesprek"}${prov ? ` · klant zit bij ${prov.name}` : S && S.competitor !== "geen" ? " · huidige verzekeraar onbekend" : ""}`;
 
@@ -199,17 +211,22 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
       {phone ? (
         <div className="mb-3 flex items-center justify-between">
           <h1 className="text-[18px] font-extrabold">{S?.short || "Gesprek"}</h1>
-          <button onClick={reset} className="text-[13px] font-semibold text-accent">Nieuw gesprek</button>
+          <span className="flex items-center gap-3">
+            <button onClick={() => setHelp(!help)} aria-label="Uitleg" className="text-ink-muted"><HelpCircle className="h-5 w-5" /></button>
+            <button onClick={reset} className="text-[13.5px] font-semibold text-accent">Nieuw gesprek</button>
+          </span>
         </div>
       ) : (
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="text-[22px] font-extrabold leading-tight tracking-tight">{title}</h1>
-            {S?.goal && <p className="text-[13px] text-ink-muted">{S.goal}</p>}
+            {S?.goal && <p className="text-[13.5px] text-ink-muted">{S.goal}</p>}
           </div>
-          <div className="ml-auto flex flex-wrap gap-2">{actions}</div>
+          <div className="ml-auto flex shrink-0 flex-wrap gap-1">{actions}</div>
         </div>
       )}
+
+      {help && <HelpPanel phone={phone} onClose={() => setHelp(false)} />}
 
       {/* Klantregel: wat je weet in één regel; ‘Wijzig’ toont alle keuzes */}
       <Card className="mb-3 p-3">
@@ -217,34 +234,34 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
           <Tag>{S?.label}</Tag>
           <Tag>{prov ? <><ProviderLogo name={prov.name} logoUrl={prov.logo} size={18} id={prov.id} />{prov.name}</> : S?.competitor === "geen" ? "vergelijk met de markt" : "verzekeraar onbekend"}</Tag>
           <Tag><VehicleIcon kind={vehicle} className="h-3.5 w-3.5" />{VEHICLE_LABEL[vehicle]}</Tag>
-          {style && <Tag color="#7b5cf0">{label(meta.data?.styles, style)}</Tag>}
-          {profile && <Tag color="#2a78d6">{prof?.label}</Tag>}
-          {derived.persona && <Tag color="#00866f">{label(personas.data, derived.persona) || derived.persona}</Tag>}
-          {top.length > 0 && <Tag color="#e0a800"><Star className="h-3 w-3" />{prioLabels.join(" · ")}</Tag>}
-          {derived.suggest.style && <Suggest color="#7b5cf0" onClick={() => set({ st: derived.suggest.style })}>Koopstijl {label(meta.data?.styles, derived.suggest.style)}?</Suggest>}
-          {derived.suggest.profile && <Suggest color="#2a78d6" onClick={() => set({ pf: derived.suggest.profile })}>{label(meta.data?.profiles, derived.suggest.profile)}?</Suggest>}
-          {derived.suggest.situation && <Suggest color="#f2994a" onClick={() => set({ s: derived.suggest.situation })}>Situatie: {label(meta.data?.situations, derived.suggest.situation)}?</Suggest>}
-          <button onClick={() => setEdit(!edit)} aria-expanded={edit} className="ml-auto flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-bold text-accent hover:bg-surface">
+          {style && <Tag>{label(meta.data?.styles, style)}</Tag>}
+          {profile && <Tag>{prof?.label}</Tag>}
+          {derived.persona && <Tag>{label(personas.data, derived.persona) || derived.persona}</Tag>}
+          {top.length > 0 && <Tag color={COL.klant}><Star className="h-3 w-3" />{prioLabels.join(" · ")}</Tag>}
+          {derived.suggest.style && <Suggest color={COL.klant} onClick={() => set({ st: derived.suggest.style })}>Koopstijl {label(meta.data?.styles, derived.suggest.style)}?</Suggest>}
+          {derived.suggest.profile && <Suggest color={COL.klant} onClick={() => set({ pf: derived.suggest.profile })}>{label(meta.data?.profiles, derived.suggest.profile)}?</Suggest>}
+          {derived.suggest.situation && <Suggest color={COL.klant} onClick={() => set({ s: derived.suggest.situation })}>Situatie: {label(meta.data?.situations, derived.suggest.situation)}?</Suggest>}
+          <button onClick={() => setEdit(!edit)} aria-expanded={edit} className="ml-auto flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-bold text-accent hover:bg-surface">
             <Pencil className="h-3.5 w-3.5" />{edit ? "Klaar" : "Wijzig"}
           </button>
         </div>
         {edit && (
           <div className="mt-3 border-t border-line pt-3">
             <div className="flex flex-wrap items-center gap-3">
-              <select aria-label="Situatie" value={sit} onChange={(e) => set({ s: e.target.value })} className="h-10 rounded-[12px] border-0 bg-surface px-3 text-[14px] font-semibold ring-1 ring-line">
+              <select aria-label="Situatie" value={sit} onChange={(e) => set({ s: e.target.value })} className="h-10 rounded-[12px] border-0 bg-surface px-3 text-[13.5px] font-semibold ring-1 ring-line">
                 {(meta.data?.situations || []).map((s: any) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
               <select aria-label="Huidige verzekeraar" value={pid || ""} onChange={(e) => set({ c: e.target.value || null })}
-                className="h-10 min-w-[200px] rounded-[12px] border-0 bg-surface px-3 text-[14px] font-semibold ring-1 ring-line">
+                className="h-10 min-w-[200px] rounded-[12px] border-0 bg-surface px-3 text-[13.5px] font-semibold ring-1 ring-line">
                 <option value="">{S?.competitor === "geen" ? "Geen verzekeraar: vergelijk met de markt" : "Huidige verzekeraar: onbekend / geen"}</option>
                 {(provs.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               {vehicleSeg}
             </div>
-            <ChipRow label="Koopstijl" items={meta.data?.styles || []} value={style} onPick={(k) => set({ st: style === k ? null : k })} color="#7b5cf0" suggest={derived.suggest.style} />
-            <ChipRow label="Klant" items={meta.data?.profiles || []} value={profile} color="#2a78d6" suggest={derived.suggest.profile}
+            <ChipRow label="Koopstijl" items={meta.data?.styles || []} value={style} onPick={(k) => set({ st: style === k ? null : k })} color={COL.klant} suggest={derived.suggest.style} />
+            <ChipRow label="Klant" items={meta.data?.profiles || []} value={profile} color={COL.klant} suggest={derived.suggest.profile}
               onPick={(k) => { const p = meta.data.profiles.find((x: any) => x.key === k); set({ pf: profile === k ? null : k, ...(p?.vehicle && profile !== k ? { v: p.vehicle } : {}) }); }} />
-            <ChipRow label="Klanttype" items={(personas.data || []).map((p: any) => ({ ...p, signal: p.hint }))} value={derived.persona} color="#00866f"
+            <ChipRow label="Klanttype" items={(personas.data || []).map((p: any) => ({ ...p, signal: p.hint }))} value={derived.persona} color={COL.klant}
               onPick={(k) => set({ k: params.get("k") === k ? null : k })} note={derived.persona && !params.get("k") ? "uit antwoorden" : undefined} />
           </div>
         )}
@@ -252,15 +269,19 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
       </Card>
       {coachNotice}
 
-      <nav className="mb-3 grid grid-cols-5 gap-1 rounded-[16px] bg-surface p-1" aria-label="Fasen van het gesprek">
-        {PHASES.map((p, i) => (
-          <button key={p.key} onClick={() => set({ fase: p.key })} aria-current={phase === p.key ? "step" : undefined} title={`${p.label} (toets ${i + 1})`}
-            className={cn("flex items-center justify-center gap-2 rounded-[12px] px-2 py-2.5 text-[13px] font-bold transition-colors", phase === p.key ? "bg-white text-ink shadow-soft" : "text-ink-muted hover:text-ink")}>
-            <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px]", phase === p.key ? "bg-[#00866f] text-white" : "bg-white text-ink-faint")}>{i + 1}</span>
-            <span className={phone ? "hidden" : "hidden sm:inline"}>{p.label}</span>
-          </button>
-        ))}
+      <nav className="mb-1 grid grid-cols-5 gap-1 rounded-[16px] bg-surface p-1" aria-label="Fasen van het gesprek">
+        {PHASES.map((p, i) => {
+          const cur = phase === p.key, done = !cur && visited.includes(p.key);
+          return (
+            <button key={p.key} onClick={() => set({ fase: p.key })} aria-current={cur ? "step" : undefined} title={`${p.label} (toets ${i + 1})`}
+              className={cn("flex items-center justify-center gap-2 rounded-[12px] px-2 py-2.5 text-[13.5px] font-bold transition-colors", cur ? "bg-white text-ink shadow-soft" : "text-ink-muted hover:text-ink")}>
+              <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[12px]", cur ? "bg-[#00866f] text-white" : done ? "bg-[#00866f]/15 text-[#00866f]" : "bg-white text-ink-faint")}>{done ? <Check className="h-3 w-3" /> : i + 1}</span>
+              <span className={phone ? "hidden" : "hidden sm:inline"}>{p.label}</span>
+            </button>
+          );
+        })}
       </nav>
+      <div className="mx-2 mb-4 h-1 overflow-hidden rounded-full bg-surface" aria-hidden><div className="h-full rounded-full bg-[#00866f] transition-all duration-300" style={{ width: `${(100 * PHASES.findIndex((p) => p.key === phase)) / (PHASES.length - 1)}%` }} /></div>
 
       <SayNow phase={phase} plan={plan.data} ctx={ctx} cname={cname} goto={(f) => set({ fase: f })} />
 
@@ -277,11 +298,9 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
         </div>
         <div className="order-1 xl:order-2">
           <RodeDraad meta={meta.data} plan={plan.data} disc={disc.data} answers={answers} top={top} prevents={derived.prevents} asked={asked} setAsked={setAsked}
-            flags={flags} phase={phase} compact={phone} goto={(f) => set({ fase: f })} step={step} />
+            flags={flags} phase={phase} compact={phone} goto={(f) => set({ fase: f })} />
         </div>
       </div>
-      {!phone && <p className="mt-4 text-[12px] text-ink-faint">Sneltoetsen: <kbd className="rounded bg-surface px-1">?</kbd> overzicht · <kbd className="rounded bg-surface px-1">←</kbd><kbd className="rounded bg-surface px-1">→</kbd> stappen · <kbd className="rounded bg-surface px-1">/</kbd> ‘De klant zegt’ · <kbd className="rounded bg-surface px-1">S</kbd> samenvatting kopiëren</p>}
-      <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-muted"><ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Vangrails: alleen beweringen met bron · onbekend = uitzoeken, nooit ‘niet verzekerd’ · eerlijk zijn waar een ander ruimer is · acceptatie nooit beloven · geen klant- of offertegegevens vastleggen · de polisvoorwaarden zijn leidend.</p>
     </div>
   );
 }
@@ -294,13 +313,58 @@ function loadConv(s: string) {
     return x && x.s === s && Date.now() - x.t < 2 * 3600_000 ? x : null;
   } catch { return null; }
 }
-const SHORTCUTS = "1–5 of ←/→: stap · B: bezwaren · /: ‘De klant zegt’ · S: samenvatting kopiëren · Bij één vraag tegelijk: 1–9 antwoord, Enter verder, N overslaan";
+const SHORTCUTS: [string, string][] = [["1–5 of ← →", "stap kiezen"], ["B", "bezwaren"], ["/", "‘De klant zegt’"], ["S", "samenvatting kopiëren"], ["?", "deze uitleg"],
+  ["1–9", "antwoord kiezen (één vraag tegelijk)"], ["Enter", "verder"], ["N", "overslaan"]];
+const GUARDS = ["Alleen beweringen met bron", "Onbekend = uitzoeken, nooit ‘niet verzekerd’", "Eerlijk zijn waar een ander ruimer is", "Acceptatie nooit beloven",
+  "Geen klant- of offertegegevens vastleggen", "De polisvoorwaarden zijn leidend"];
+
+/** Uitleg: kleurbetekenis, sneltoetsen en vangrails (vroeger onderaan het scherm). */
+function HelpPanel({ phone, onClose }: { phone?: boolean; onClose: () => void }) {
+  const head = "mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint";
+  return (
+    <Card className="vi-in relative mb-3 p-4">
+      <button onClick={onClose} aria-label="Uitleg sluiten" className="absolute right-3 top-3 rounded-full p-1 text-ink-muted hover:bg-surface"><X className="h-4 w-4" /></button>
+      <div className={cn("grid gap-5", !phone && "md:grid-cols-3")}>
+        <div><div className={head}>Kleuren</div>
+          <ul className="space-y-1.5 text-[13.5px]">{LEGEND.map(([c, n, t]) => <li key={n} className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{ background: c }} /><b>{n}</b><span className="text-ink-muted">{t}</span></li>)}</ul></div>
+        {!phone && <div><div className={head}>Sneltoetsen</div>
+          <ul className="space-y-1 text-[13.5px]">{SHORTCUTS.map(([k, t]) => <li key={k} className="flex gap-2"><kbd className="min-w-[64px] rounded bg-surface px-1.5 text-center text-[12px] font-bold">{k}</kbd><span className="text-ink-muted">{t}</span></li>)}</ul></div>}
+        <div><div className={head}>Vangrails</div>
+          <ul className="space-y-1 text-[13.5px]">{GUARDS.map((g) => <li key={g} className="flex gap-2"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#00866f]" />{g}</li>)}</ul></div>
+      </div>
+    </Card>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <div className="flex items-start gap-2 rounded-[12px] bg-surface px-3 py-3 text-[13.5px] text-ink-muted"><Info className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" /><span>{children}</span></div>;
+}
+function Skel({ rows = 3 }: { rows?: number }) {
+  return <div className="space-y-2.5 py-3" aria-busy="true" aria-label="Laden">{Array.from({ length: rows }).map((_, i) => <div key={i} className="h-4 animate-pulse rounded-full bg-surface" style={{ width: `${92 - i * 17}%` }} />)}</div>;
+}
+
+/** Eén bronicoon per regel; klik toont de bronnen van beide kanten. */
+function Sources({ items }: { items: { label: string; version_id?: number | null; page?: number | null; quote?: string | null }[] }) {
+  const [open, setOpen] = React.useState(false);
+  const xs = items.filter((x) => x.version_id);
+  if (!xs.length) return null;
+  return (
+    <span className="relative inline-flex">
+      <button onClick={() => setOpen(!open)} aria-label="Bronnen" title="Bronnen" aria-expanded={open} className="rounded-md p-1 text-accent hover:bg-surface"><FileText className="h-3.5 w-3.5" /></button>
+      {open && (
+        <span className="absolute right-0 top-7 z-30 flex min-w-[170px] flex-col gap-0.5 rounded-[10px] bg-white p-1.5 shadow-lift ring-1 ring-line">
+          {xs.map((x, i) => <SourceRef key={i} versionId={x.version_id} page={x.page} quote={x.quote} label={`${x.label}${x.page ? ` · p. ${x.page}` : ""}`} />)}
+        </span>
+      )}
+    </span>
+  );
+}
 
 function Tag({ color, children }: { color?: string; children: React.ReactNode }) {
-  return <span className={cn("flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold", !color && "bg-surface")} style={color ? tint(color, 13) : undefined}>{children}</span>;
+  return <span className={cn("flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold", !color && "bg-surface")} style={color ? tint(color, 13) : undefined}>{children}</span>;
 }
 function Suggest({ color, onClick, children }: { color: string; onClick: () => void; children: React.ReactNode }) {
-  return <button onClick={onClick} title="Komt uit een antwoord van de klant: klik om over te nemen" className="rounded-full bg-white px-2.5 py-1 text-[12.5px] font-semibold ring-1 ring-line hover:bg-surface" style={{ boxShadow: `0 0 0 2px ${color}` }}>{children}</button>;
+  return <button onClick={onClick} title="Komt uit een antwoord van de klant: klik om over te nemen" className="rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold ring-1 ring-line hover:bg-surface" style={{ boxShadow: `0 0 0 2px ${color}` }}>{children}</button>;
 }
 
 /** Eén zin om nu te zeggen: de opening, het volgende sterke punt, de afsluitvraag. */
@@ -309,13 +373,14 @@ function SayNow({ phase, plan, ctx, cname, goto }: { phase: string; plan: any; c
   React.useEffect(() => setI(0), [phase, ctx.pid, ctx.top]);
   const cmp = useCompare(ctx, phase === "vergelijken");
   const close = useClosing(ctx, phase === "afsluiten");
-  let lines: string[] = [], nextLabel = "", nextPhase = "";
+  let lines: React.ReactNode[] = [], nextLabel = "", nextPhase = "";
+  const nodot = (t: string) => String(t || "").replace(/[.\s]+$/, "");
   if (phase === "opening" && plan) { lines = [plan.opening]; nextLabel = "Gezegd: naar de vragen"; nextPhase = "ontdekken"; }
   else if (phase === "vergelijken" && cmp.data) {
     const { pro, con } = rankPoints(ctx, cmp.data);
     const name = ctx.market ? "de meeste verzekeraars" : cname;
-    lines = pro.slice(0, 3).map((x: any) => `${x.impact ? `${x.impact} ` : ""}Bij Vetera: ${x.vetera}; bij ${name}: ${x.other}.`.replace(/\.\./g, "."));
-    if (con[0]) lines.push(`Eerlijk is eerlijk: bij ${name} is ${con[0].feature.toLowerCase()} ruimer (${con[0].other}; bij Vetera ${con[0].vetera}).`);
+    lines = pro.slice(0, 3).map((x: any) => <>{x.impact ? `${x.impact} ` : ""}Bij Vetera: <b className="font-extrabold">{nodot(x.vetera)}</b>; bij {name}: {nodot(x.other)}.</>);
+    if (con[0]) lines.push(<>Eerlijk is eerlijk: bij {name} is <b className="font-extrabold">{con[0].feature.toLowerCase()}</b> ruimer ({nodot(con[0].other)}; bij Vetera {nodot(con[0].vetera)}).</>);
     nextLabel = "Naar afsluiten"; nextPhase = "afsluiten";
   } else if (phase === "afsluiten" && close.data) lines = close.data.suggestions;
   if (!lines.length) return null;
@@ -323,8 +388,8 @@ function SayNow({ phase, plan, ctx, cname, goto }: { phase: string; plan: any; c
   const last = k >= lines.length - 1;
   return (
     <div className="sticky top-2 z-20 mb-4 flex flex-wrap items-center gap-3 rounded-[16px] px-4 py-3 shadow-lift ring-1 ring-[#00866f]/30" style={{ background: "color-mix(in srgb, #00866f 9%, var(--mix-base))" }} role="status" aria-label="Zeg nu">
-      <span className="shrink-0 rounded-full bg-[#00866f] px-2.5 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide text-white">Zeg nu</span>
-      <p className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">“{lines[k]}”</p>
+      <span className="shrink-0 rounded-full bg-[#00866f] px-2.5 py-0.5 text-[12px] font-extrabold uppercase tracking-wide text-white">Zeg nu</span>
+      <p key={`${phase}-${k}`} className="vi-in min-w-0 flex-1 text-[15px] font-medium leading-snug">“{lines[k]}”</p>
       {lines.length > 1 && <span className="tabular text-[12px] text-ink-muted">{k + 1}/{lines.length}</span>}
       {!last ? <Button size="sm" variant="secondary" onClick={() => setI(k + 1)}>{phase === "afsluiten" ? "Andere zin" : "Volgende punt"} <ArrowRight className="h-3.5 w-3.5" /></Button>
         : nextPhase ? <Button size="sm" variant="primary" onClick={() => goto(nextPhase)}>{nextLabel} <ArrowRight className="h-3.5 w-3.5" /></Button>
@@ -370,7 +435,7 @@ function nextStep({ data, meta, answers, top, asked, said, skipped, prevents, tr
 }
 
 function Banner({ color, icon, children }: { color: string; icon: React.ReactNode; children: React.ReactNode }) {
-  return <div className="mb-4 flex items-center gap-2 rounded-[14px] px-4 py-3 text-[14px] font-bold" style={tint(color, 12)}>{icon}{children}</div>;
+  return <div className="mb-4 flex items-center gap-2 rounded-[14px] px-4 py-3 text-[13.5px] font-bold" style={tint(color, 12)}>{icon}{children}</div>;
 }
 
 function ChipRow({ label, items, value, onPick, color, suggest, note }: { label: string; items: any[]; value: string; onPick: (k: string) => void; color: string; suggest?: string; note?: string }) {
@@ -380,7 +445,7 @@ function ChipRow({ label, items, value, onPick, color, suggest, note }: { label:
       <span className="w-[74px] shrink-0 text-[12px] font-bold uppercase tracking-wide text-ink-faint">{label}</span>
       {items.map((p) => (
         <button key={p.key} title={p.signal || p.hint} onClick={() => onPick(p.key)}
-          className={cn("rounded-full px-3 py-1 text-[12.5px] font-semibold ring-1", value === p.key ? "text-white" : suggest === p.key ? "bg-white text-ink ring-2" : "bg-white text-ink-muted ring-line hover:text-ink")}
+          className={cn("rounded-full px-3 py-1 text-[12px] font-semibold ring-1", value === p.key ? "text-white" : suggest === p.key ? "bg-white text-ink ring-2" : "bg-white text-ink-muted ring-line hover:text-ink")}
           style={value === p.key ? { background: color, boxShadow: `0 0 0 1px ${color}` } : suggest === p.key ? { boxShadow: `0 0 0 2px ${color}` } : undefined}>
           {p.label}{value === p.key && note ? ` · ${note}` : ""}{suggest === p.key ? " · past bij antwoord?" : ""}
         </button>
@@ -406,7 +471,7 @@ function StartSays({ onPick }: { onPick: (sg: any) => void }) {
         <MessageCircle className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7b5cf0]" />
         <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} aria-label="De klant begint met"
           placeholder="Of typ hoe de klant begint… bijv. ‘ik heb net een Kever gekocht’"
-          className="h-11 w-full rounded-[12px] border-0 bg-[color-mix(in_srgb,#7b5cf0_7%,var(--mix-base))] pl-9 pr-3 text-[14px] ring-1 ring-[#d9d0fb] focus:outline-none focus:ring-2 focus:ring-[#7b5cf0]" />
+          className="h-11 w-full rounded-[12px] border-0 bg-[color-mix(in_srgb,#7b5cf0_7%,var(--mix-base))] pl-9 pr-3 text-[13.5px] ring-1 ring-[#d9d0fb] focus:outline-none focus:ring-2 focus:ring-[#7b5cf0]" />
       </div>
       <Button variant="primary" onClick={go}>Herken</Button>
     </div>
@@ -430,7 +495,7 @@ function SaysBar({ pid, onMatch, inputRef }: { pid: number | null; onMatch: (r: 
         <MessageCircle className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7b5cf0]" />
         <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") go(); if (e.key === "Escape") (e.target as HTMLInputElement).blur(); }} aria-label="De klant zegt"
           placeholder="De klant zegt… bijv. ‘te duur’, ‘moet het met mijn vrouw overleggen’, ‘bij ASR is diefstal beter’"
-          className="h-11 w-full rounded-[12px] border-0 bg-[color-mix(in_srgb,#7b5cf0_7%,var(--mix-base))] pl-9 pr-3 text-[14px] ring-1 ring-[#d9d0fb] focus:outline-none focus:ring-2 focus:ring-[#7b5cf0]" />
+          className="h-11 w-full rounded-[12px] border-0 bg-[color-mix(in_srgb,#7b5cf0_7%,var(--mix-base))] pl-9 pr-3 text-[13.5px] ring-1 ring-[#d9d0fb] focus:outline-none focus:ring-2 focus:ring-[#7b5cf0]" />
       </div>
       <Button variant="primary" onClick={go}>Antwoord</Button>
     </div>
@@ -438,14 +503,7 @@ function SaysBar({ pid, onMatch, inputRef }: { pid: number | null; onMatch: (r: 
 }
 
 // ---------------------------------------------------------------- rode draad (zijpaneel)
-const STEP_LABEL = (st: Step | null) => !st ? "" : st.kind === "q" ? `Vraag: “${st.q.open}”` : st.kind === "prio" ? "Vraag naar de top 3 van de klant"
-  : st.kind === "prevent" ? `Voorkom ‘${st.p.label}’` : st.kind === "summary" ? "Vat samen" : st.kind === "trial" ? "Proefafsluiting" : "Klaar met vragen: naar vergelijken";
-const PHASE_NEXT: Record<string, [string, string]> = {
-  opening: ["Spreek de agenda af en ga naar de vragen", "ontdekken"], vergelijken: ["Noem de sterke punten, eerlijk het zwakke, dan afsluiten", "afsluiten"],
-  bezwaren: ["Erken, vraag door, onderbouw, en ga terug naar vergelijken", "vergelijken"], afsluiten: ["Vraag om de volgende stap en leg de afloop vast", ""],
-};
-
-function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, flags, phase, compact, goto, step }: { meta: any; plan: any; disc: any; answers: Answers; top: string[]; prevents: string[]; asked: string[]; setAsked: (a: string[]) => void; flags: any[]; phase: string; compact?: boolean; goto: (f: string) => void; step: Step | null }) {
+function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, flags, phase, compact, goto }: { meta: any; plan: any; disc: any; answers: Answers; top: string[]; prevents: string[]; asked: string[]; setAsked: (a: string[]) => void; flags: any[]; phase: string; compact?: boolean; goto: (f: string) => void }) {
   const [more, setMore] = React.useState(false);
   const [open, setOpen] = React.useState(!compact);
   if (!meta || !plan) return null;
@@ -457,26 +515,18 @@ function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, 
   const prev = mergePrevent(plan.prevent, prevents, meta.prevent);
   const firstPrev = prev.find((p) => !asked.includes(p.key));
   const prios = top.map((k) => meta.priorities.find((p: any) => p.key === k)).filter(Boolean);
-  const nxt = phase === "ontdekken" ? [STEP_LABEL(step), step?.kind === "done" ? "vergelijken" : ""] : PHASE_NEXT[phase] || ["", ""];
-  const head = "mb-1 flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ink-faint";
+  const head = "mb-1 flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-ink-faint";
   return (
     <Card className={cn("p-4", !compact && "xl:sticky xl:top-4")}>
       <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-left" aria-expanded={open}>
-        <span className="flex items-center gap-2 text-[14px] font-extrabold"><Compass className="h-4 w-4 text-[#f2994a]" /> Rode draad</span>
+        <span className="flex items-center gap-2 text-[13.5px] font-extrabold"><Compass className="h-4 w-4 text-[#7b5cf0]" /> Rode draad</span>
         <span className="text-[12px] font-semibold text-ink-muted">{known}/{layers.length} lagen · top {prios.length}/3<ChevronDown className={cn("ml-1 inline h-3.5 w-3.5 transition-transform", open && "rotate-180")} /></span>
       </button>
       {open && (
-        <div className="mt-3 space-y-3 text-[13px]">
-          {nxt[0] && (
-            <div className="rounded-[12px] bg-surface p-2.5">
-              <div className={head}><ArrowRight className="h-3.5 w-3.5" /> Nu</div>
-              <div className="font-semibold">{nxt[0]}</div>
-              {nxt[1] && <button onClick={() => goto(nxt[1])} className="mt-1 text-[12.5px] font-bold text-accent hover:underline">Naar {PHASES.find((p) => p.key === nxt[1])?.label.toLowerCase()} →</button>}
-            </div>
-          )}
+        <div className="mt-3 space-y-3 text-[13.5px]">
           <div>
             <div className={head}><Star className="h-3.5 w-3.5" /> Top 3 van de klant</div>
-            {prios.length ? <ol className="space-y-0.5">{prios.map((p: any, i: number) => <li key={p.key} className="flex gap-2 font-semibold"><span className="text-[#f2994a]">{i + 1}.</span>{p.label}</li>)}</ol>
+            {prios.length ? <ol className="space-y-0.5">{prios.map((p: any, i: number) => <li key={p.key} className="flex gap-2 font-semibold"><span className="text-[#7b5cf0]">{i + 1}.</span>{p.label}</li>)}</ol>
               : <button onClick={() => goto("ontdekken")} className="text-left text-ink-muted hover:text-ink">Nog niet gevraagd</button>}
           </div>
           {firstPrev && !more && (
@@ -485,7 +535,7 @@ function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, 
               <span><b>Bezwaar vóór zijn: {firstPrev.label}</b><br /><span className="text-ink-muted">“{firstPrev.q}”</span></span>
             </div>
           )}
-          {flags.length > 0 && <div className="space-y-1">{flags.map((f) => <div key={f.key} className="flex gap-1.5 rounded-[10px] p-2 text-[12.5px]" style={tint("#7b5cf0", 9)}><Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />{f.text}</div>)}</div>}
+          {flags.length > 0 && <div className="space-y-1">{flags.map((f) => <div key={f.key} className="flex gap-1.5 rounded-[10px] p-2 text-[12px]" style={tint("#7b5cf0", 9)}><Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />{f.text}</div>)}</div>}
           {more && (
             <>
               <div>
@@ -493,9 +543,9 @@ function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, 
                 <ul className="space-y-1.5">
                   {layers.map((l) => (
                     <li key={l.k}>
-                      <div className="flex items-center justify-between gap-2"><span className={cn("font-semibold", !l.done && "text-ink-muted")}>{l.label}</span><span className="tabular text-[11.5px] text-ink-faint">{l.done}/{l.total}</span></div>
+                      <div className="flex items-center justify-between gap-2"><span className={cn("font-semibold", !l.done && "text-ink-muted")}>{l.label}</span><span className="tabular text-[12px] text-ink-faint">{l.done}/{l.total}</span></div>
                       <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-surface"><div className="h-full rounded-full bg-[#00866f]" style={{ width: `${(100 * l.done) / l.total}%` }} /></div>
-                      {!l.done && l.next && <div className="mt-0.5 text-[11.5px] text-ink-muted">Nog vragen: “{l.next.q}”</div>}
+                      {!l.done && l.next && <div className="mt-0.5 text-[12px] text-ink-muted">Nog vragen: “{l.next.q}”</div>}
                     </li>
                   ))}
                 </ul>
@@ -514,12 +564,12 @@ function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, 
                 </div>
               )}
               {plan.early_honest?.length > 0 && phase !== "afsluiten" && (
-                <div className="rounded-[10px] p-2.5 text-[12.5px]" style={tint("#c0332b", 8)}><b>Noem zelf, vroeg:</b> {plan.early_honest.map((x: any) => x.feature.toLowerCase()).join(", ")}. Zo komt het later niet als verrassing.</div>
+                <div className="rounded-[10px] p-2.5 text-[12px]" style={tint("#c0332b", 8)}><b>Noem zelf, vroeg:</b> {plan.early_honest.map((x: any) => x.feature.toLowerCase()).join(", ")}. Zo komt het later niet als verrassing.</div>
               )}
-              {plan.trial_close && (phase === "ontdekken" || phase === "vergelijken") && <div className="rounded-[10px] bg-surface p-2.5 text-[12.5px]"><b>Proefafsluiting:</b> “{plan.trial_close}”</div>}
+              {plan.trial_close && (phase === "ontdekken" || phase === "vergelijken") && <div className="rounded-[10px] bg-surface p-2.5 text-[12px]"><b>Proefafsluiting:</b> “{plan.trial_close}”</div>}
             </>
           )}
-          <button onClick={() => setMore(!more)} className="text-[12.5px] font-semibold text-accent hover:underline" aria-expanded={more}>{more ? "Minder" : "Meer: profiel, alle bezwaren, eerlijke punten"}</button>
+          <button onClick={() => setMore(!more)} className="text-[12px] font-semibold text-accent hover:underline" aria-expanded={more}>{more ? "Minder" : "Meer: profiel, alle bezwaren, eerlijke punten"}</button>
         </div>
       )}
     </Card>
@@ -538,7 +588,7 @@ function PreventHints({ items, phase, asked, setAsked }: { items: any[]; phase: 
   return (
     <div className="space-y-1.5">
       {xs.map((p) => (
-        <div key={p.key} className="flex flex-wrap items-start gap-2 rounded-[12px] px-3 py-2.5 text-[13.5px]" style={tint("#f2994a", 11)}>
+        <div key={p.key} className="flex flex-wrap items-start gap-2 rounded-[12px] px-3 py-2.5 text-[13.5px]" style={tint("#7b5cf0", 11)}>
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1"><b>Voorkom later ‘{p.label}’:</b> vraag nu “{p.q}” <span className="block text-[12px] opacity-80">{p.why}</span></span>
           <button onClick={() => setAsked([...asked, p.key])} className="rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-ink">Gevraagd</button>
@@ -552,48 +602,51 @@ function PreventHints({ items, phase, asked, setAsked }: { items: any[]; phase: 
 function Opening({ ctx, plan, cname }: { ctx: any; plan: any; cname: string }) {
   const { data } = useQuery({ queryKey: ["sales-cheat", ctx.pid, ctx.vehicle, ctx.persona, ctx.situation], queryFn: () => api.get(`/sales/cheat/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, situation: ctx.situation || undefined }), retry: false });
   const [asked, setAsked] = React.useState<string[]>([]);
-  if (!plan) return <Loading />;
+  if (!plan) return <Skel />;
+  const head = "mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint";
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <Card className="p-5">
-          <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Spreek eerst af hoe het gesprek gaat</div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
-            <span className="font-bold text-ink-muted">Agenda:</span>
-            {plan.agenda.map((a: string, i: number) => <span key={a} className="flex items-center gap-1">{i > 0 && <ArrowRight className="h-3 w-3 text-ink-faint" />}<span className="rounded-full bg-surface px-2 py-0.5 font-semibold">{a}</span></span>)}
+      <Card className="overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr]">
+          <div className="p-5">
+            <div className={head}>Zo leid je het gesprek</div>
+            <ol className="space-y-1.5 text-[13.5px]">
+              {plan.agenda.map((a: string, i: number) => <li key={a} className="flex items-center gap-2.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface text-[12px] font-bold text-ink-muted">{i + 1}</span>{a}</li>)}
+            </ol>
+            {plan.situation.sales && <p className="mt-4 rounded-[12px] p-3 text-[13.5px]" style={tint(COL.klant, 9)}><b>Vraagt de klant meteen naar de prijs?</b> “{PARK}”</p>}
+            <p className="mt-3 text-[12px] text-ink-muted">Met een korte afspraak vooraf leid jij het gesprek. Wie eerst vraagt, weet welke punten voor deze klant tellen.</p>
           </div>
-          {plan.situation.sales && <div className="mt-3 rounded-[12px] p-3 text-[13px]" style={tint("#f2994a", 10)}><b>Vraagt de klant meteen naar de prijs?</b> “{PARK}”</div>}
-          <div className="mt-3 rounded-[12px] bg-surface p-3 text-[13px] text-ink-soft"><b>Waarom zo?</b> Met een korte afspraak vooraf (wat we bespreken, en dat je eerlijk zegt als iets niet past) leid jij het gesprek. Wie eerst vraagt, weet welke punten voor deze klant tellen.</div>
-        </Card>
-        <div className="space-y-4">
-          {plan.style ? (
-            <Card className="p-5">
-              <div className="mb-1 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Koopstijl: {plan.style.label}</div>
-              <ul className="space-y-1 text-[13.5px]">{plan.style.how.map((h: string) => <li key={h} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00866f]" />{h}</li>)}</ul>
-              <p className="mt-2 rounded-[10px] bg-surface p-2.5 text-[13px] italic">“{plan.style.do}”</p>
-              <p className="mt-2 text-[12.5px] text-[#c0332b]"><b>Niet:</b> {plan.style.dont}</p>
-            </Card>
-          ) : <Card className="p-4 text-[13px] text-ink-muted"><b className="text-ink">Koopstijl nog niet bekend.</b> Kies hem bovenaan zodra je hem herkent, of typ wat de klant zegt: de coach herkent signalen als ‘wat kost het?’ of ‘waar staat dat precies?’.</Card>}
-          {plan.profile && <Card className="p-4"><div className="mb-1 text-[12px] font-bold uppercase tracking-wide text-ink-faint">{plan.profile.label}</div><ul className="space-y-1 text-[13px]">{plan.profile.tips.map((t: string) => <li key={t} className="flex gap-2"><Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#e0a800]" />{t}</li>)}</ul></Card>}
+          <div className="border-t border-line p-5 lg:border-l lg:border-t-0">
+            {plan.style ? (
+              <>
+                <div className={head}>Koopstijl: {plan.style.label}</div>
+                <ul className="space-y-1 text-[13.5px]">{plan.style.how.map((h: string) => <li key={h} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" />{h}</li>)}</ul>
+                <p className="mt-2 rounded-[10px] bg-surface p-2.5 text-[13.5px] italic">“{plan.style.do}”</p>
+                <p className="mt-2 text-[12px] text-ink-muted"><b>Niet:</b> {plan.style.dont}</p>
+              </>
+            ) : <Empty><b className="text-ink">Koopstijl nog niet bekend.</b> Kies hem via ‘Wijzig’ zodra je hem herkent, of typ wat de klant zegt.</Empty>}
+            {plan.profile && <div className="mt-4"><div className={head}>{plan.profile.label}</div><ul className="space-y-1 text-[13.5px]">{plan.profile.tips.map((t: string) => <li key={t} className="flex gap-2"><Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-faint" />{t}</li>)}</ul></div>}
+          </div>
         </div>
-      </div>
-      <PreventHints items={plan.prevent} phase="opening" asked={asked} setAsked={setAsked} />
-      {data && <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="p-5">
-          <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">In je achterhoofd {ctx.market ? "(tegenover de meeste verzekeraars)" : `(tegenover ${cname})`}</div>
-          <div className="space-y-2 text-[13.5px]">
-            {data.strengths.map((s: any) => <div key={s.feature} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#00866f]" /><span><b>{s.feature}:</b> Vetera {s.vetera}; {ctx.market ? "" : `${cname} `}{s.other}</span></div>)}
-            {!data.strengths.length && <p className="text-ink-muted">Nog geen aantoonbaar voordeel van Vetera vastgelegd.</p>}
+        {data && (
+          <div className="border-t border-line bg-surface/40 p-5">
+            <div className={head}>Weet vooraf {ctx.market ? "(tegenover de meeste verzekeraars)" : `(tegenover ${cname})`}</div>
+            <div className="grid grid-cols-1 gap-x-6 gap-y-2 text-[13.5px] md:grid-cols-2">
+              <div className="space-y-1.5">
+                {data.strengths.map((s: any) => <div key={s.feature} className="flex gap-2"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: COL.vetera }} /><span><b>{s.feature}:</b> Vetera {s.vetera}; {ctx.market ? "" : `${cname} `}{s.other}</span></div>)}
+                {!data.strengths.length && <span className="text-ink-muted">Nog geen aantoonbaar voordeel van Vetera vastgelegd.</span>}
+              </div>
+              <div className="space-y-1.5">
+                {plan.early_honest.length ? plan.early_honest.map((x: any) => <div key={x.feature} className="flex gap-2"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: COL.elders }} /><span>Zelf noemen: “{x.say}”</span></div>)
+                  : data.honest ? <div className="flex gap-2"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: COL.elders }} /><span><b>{data.honest.feature}:</b> {ctx.market ? "elders" : `bij ${cname}`} {data.honest.other}, bij Vetera {data.honest.vetera}. Noem het als het telt.</span></div>
+                    : <span className="text-ink-muted">Geen punt bekend waar een ander aantoonbaar ruimer is.</span>}
+                {plan.donts.map((d: string) => <div key={d} className="flex gap-2 text-[12px] text-ink-muted"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{d}</div>)}
+              </div>
+            </div>
           </div>
-        </Card>
-        <Card className="p-5">
-          <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">Verwachtingen managen</div>
-          {plan.early_honest.length ? plan.early_honest.map((x: any) => <p key={x.feature} className="mb-2 rounded-[10px] p-2.5 text-[13px]" style={tint("#c0332b", 8)}>“{x.say}”</p>)
-            : data.honest ? <p className="rounded-[10px] p-2.5 text-[13px]" style={tint("#c0332b", 8)}><b>Eerlijk punt:</b> {data.honest.feature}: {ctx.market ? "" : `bij ${cname} `}{data.honest.other}, bij Vetera {data.honest.vetera}. Noem het als het voor de klant telt.</p>
-              : <p className="text-[13px] text-ink-muted">Geen punt bekend waar een ander aantoonbaar ruimer is.</p>}
-          <ul className="mt-2 space-y-1 text-[12.5px] text-ink-muted">{plan.donts.map((d: string) => <li key={d} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9a6300]" />{d}</li>)}</ul>
-        </Card>
-      </div>}
+        )}
+      </Card>
+      <PreventHints items={plan.prevent} phase="opening" asked={asked} setAsked={setAsked} />
     </div>
   );
 }
@@ -604,21 +657,21 @@ function Technique({ t }: { t: any }) {
   return (
     <Card className="p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] font-extrabold">{t.title}</span>
+        <span className="text-[13.5px] font-extrabold">{t.title}</span>
         {t.phases.map((p: any, i: number) => (
-          <span key={p.key} className="flex items-center gap-1 text-[12.5px]" title={p.how}>
+          <span key={p.key} className="flex items-center gap-1 text-[12px]" title={p.how}>
             {i > 0 && <ArrowRight className="h-3 w-3 text-ink-faint" />}
-            <span className="rounded-full px-2 py-0.5 font-bold" style={tint(SPIN_COLOR[p.key])}>{p.label}</span>
+            <span className="rounded-full bg-surface px-2 py-0.5 font-semibold text-ink-soft">{p.label}</span>
           </span>
         ))}
-        <button onClick={() => setOpen(!open)} className="ml-auto flex items-center gap-1 text-[12.5px] font-semibold text-accent" aria-expanded={open}>
+        <button onClick={() => setOpen(!open)} className="ml-auto flex items-center gap-1 text-[12px] font-semibold text-accent" aria-expanded={open}>
           {open ? "Minder" : "Zo stel je goede vragen"}<ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
         </button>
       </div>
       {open && (
         <ul className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
           {t.rules.map((r: any) => (
-            <li key={r.rule} className="rounded-[12px] bg-surface px-3 py-2 text-[13px]"><b>{r.rule}.</b> <span className="text-ink-soft">{r.how}</span></li>
+            <li key={r.rule} className="rounded-[12px] bg-surface px-3 py-2 text-[13.5px]"><b>{r.rule}.</b> <span className="text-ink-soft">{r.how}</span></li>
           ))}
         </ul>
       )}
@@ -626,14 +679,14 @@ function Technique({ t }: { t: any }) {
   );
 }
 
-const SPIN_COLOR: Record<string, string> = { situatie: "#2a78d6", doorvragen: "#7b5cf0", implicatie: "#e8544e", nut: "#00866f" };
+const SPIN_HOW: Record<string, string> = { situatie: "Open vraag: laat de klant vertellen", doorvragen: "Vraag door op wat de klant zegt", implicatie: "Laat de klant zelf het gevolg benoemen", nut: "Laat de klant de waarde van een oplossing benoemen" };
 
 function Facts({ q, onObjection }: { q: any; onObjection?: (k: string) => void }) {
   if (!q.facts.length) return null;
   return (
     <div className="mt-1.5 flex flex-wrap gap-1.5">
       {q.facts.map((f: any) => (
-        <button key={f.key} onClick={() => onObjection?.(`kenmerk:${f.key}`)} className="rounded-full px-2 py-0.5 text-[11.5px] font-semibold hover:underline" style={tint(VERDICT[f.verdict].color, 10)}
+        <button key={f.key} onClick={() => onObjection?.(`kenmerk:${f.key}`)} className="rounded-full px-2 py-0.5 text-[12px] font-semibold hover:underline" style={tint(VERDICT[f.verdict].color, 10)}
           title={`Vetera: ${f.vetera} · elders: ${f.other}`}>{f.feature}: {VERDICT[f.verdict].label}</button>
       ))}
     </div>
@@ -645,8 +698,8 @@ function Options({ q, a, onPick, numbered }: { q: any; a?: string; onPick: (v: s
     <div className="flex flex-wrap gap-1.5">
       {q.options.map((o: any, i: number) => (
         <button key={o.value} onClick={() => onPick(a === o.value ? "" : o.value)}
-          className={cn("rounded-[10px] px-3 py-1.5 text-[13px] font-semibold ring-1", a === o.value ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-surface")}>
-          {numbered && i < 9 && <span className={cn("mr-1.5 text-[11px] font-bold", a === o.value ? "opacity-70" : "text-ink-faint")}>{i + 1}</span>}{o.label}</button>
+          className={cn("rounded-[10px] px-3 py-1.5 text-[13.5px] font-semibold ring-1", a === o.value ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-surface")}>
+          {a === o.value ? <Check className="vi-in mr-1 inline h-3.5 w-3.5" /> : numbered && i < 9 && <span className="mr-1.5 text-[12px] font-bold text-ink-faint">{i + 1}</span>}{o.label}</button>
       ))}
     </div>
   );
@@ -655,34 +708,35 @@ function Options({ q, a, onPick, numbered }: { q: any; a?: string; onPick: (v: s
 function SpinLine({ k, label, text, strong }: { k: string; label: string; text: string; strong?: boolean }) {
   return (
     <div className="flex gap-2.5">
-      <span className="mt-0.5 h-fit w-[86px] shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-bold" style={tint(SPIN_COLOR[k])}>{label}</span>
-      <span className={cn("text-[14px] leading-relaxed", strong ? "font-bold" : "text-ink-soft")}>“{text}”</span>
+      <span className="mt-0.5 w-[84px] shrink-0 text-[12px] font-semibold text-ink-faint" title={SPIN_HOW[k]}>{label}</span>
+      <span className={cn("text-[13.5px] leading-relaxed", strong ? "font-bold" : "text-ink-soft")}>“{text}”</span>
     </div>
   );
 }
 
 function OptionNote({ q, a }: { q: any; a?: string }) {
   const o = q.options.find((x: any) => x.value === a);
-  return o?.note ? <div className="mt-2 flex gap-1.5 text-[12.5px] font-semibold text-[#9a6300]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{o.note}</div> : null;
+  return o?.note ? <div className="mt-2 flex gap-1.5 text-[12px] font-semibold text-ink-soft"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{o.note}</div> : null;
 }
 
 function CoreQuestion({ q, a, onPick, onObjection, showTip, numbered }: { q: any; a?: string; onPick: (v: string) => void; onObjection?: (k: string) => void; showTip: boolean; numbered?: boolean }) {
   const opt = q.options.find((o: any) => o.value === a);
-  const tag = q.tag === "kans" ? { t: "kans", c: "#00775f" } : q.tag === "risico" ? { t: "let op", c: "#c0332b" } : null;
+  const tag = q.tag === "kans" ? { c: COL.vetera } : q.tag === "risico" ? { c: COL.elders } : null;
   return (
     <Card className={cn("p-4", opt && opt.relevant === false && "opacity-60")}>
-      <div className="mb-2 flex items-center gap-2">
-        {q.focus && <span className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold uppercase" style={tint("#f2994a")}>situatie</span>}
-        {q.priority && <span className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold uppercase" style={tint("#e0a800")}>top 3</span>}
-        {tag && <span className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold uppercase" style={tint(tag.c)}>{tag.t}</span>}
-        {showTip && tag && <span className="text-[12.5px] text-ink-muted">{q.tip}</span>}
-      </div>
+      {(q.focus || q.priority || tag) && (
+        <div className="mb-2 flex items-center gap-1.5 text-[12px] text-ink-muted" title={q.tip || undefined}>
+          {tag ? <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: tag.c }} /> : <Info className="h-3.5 w-3.5 shrink-0 text-ink-faint" />}
+          {[q.focus && "hoort bij deze situatie", q.priority && "raakt de top 3", tag && (q.tag === "kans" ? "kans voor Vetera" : "let op: elders ruimer")].filter(Boolean).join(" · ")}
+          {showTip && tag && q.tip && <span className="hidden text-ink-faint xl:inline">· {q.tip}</span>}
+        </div>
+      )}
       <div className="space-y-2">
         <SpinLine k="situatie" label="Open vraag" text={q.open} strong />
         <SpinLine k="doorvragen" label="Doorvragen" text={q.probe} />
       </div>
       <div className="mt-3 rounded-[12px] bg-surface p-3">
-        <div className="mb-1.5 text-[12.5px] font-semibold text-ink-muted">Wat hoor je? <span className="font-normal">(of vraag: “{q.q}”)</span></div>
+        <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Wat hoor je? <span className="font-normal">(of vraag: “{q.q}”)</span></div>
         <Options q={q} a={a} onPick={onPick} numbered={numbered} />
         <OptionNote q={q} a={a} />
       </div>
@@ -706,7 +760,7 @@ function SmallQuestion({ q, a, onPick, onObjection }: { q: any; a?: string; onPi
     <div className={cn("px-4 py-3", opt && opt.relevant === false && "opacity-60")}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-[260px] flex-1">
-          <div className="text-[14px] font-semibold">“{q.open}”</div>
+          <div className="text-[13.5px] font-semibold">“{q.open}”</div>
           <button onClick={() => setOpen(!open)} className="mt-0.5 text-[12px] font-semibold text-accent hover:underline">{open ? "Minder" : "Doorvraag, implicatie en nut"}</button>
           {open && <div className="mt-2 space-y-1.5"><SpinLine k="doorvragen" label="Doorvragen" text={q.probe} /><SpinLine k="implicatie" label="Implicatie" text={q.implication} /><SpinLine k="nut" label="Nut" text={q.payoff} /></div>}
           <Facts q={q} onObjection={onObjection} />
@@ -723,15 +777,15 @@ function Priorities({ meta, top, toggle, suggest, numbered }: { meta: any; top: 
   const sel = top.map((k) => meta.priorities.find((p: any) => p.key === k)).filter(Boolean);
   return (
     <Card className="p-4">
-      <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Target className="h-5 w-5 text-[#e0a800]" /> Wat vindt de klant het belangrijkst?</div>
+      <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Target className="h-5 w-5 text-[#7b5cf0]" /> Wat vindt de klant het belangrijkst?</div>
       <p className="mb-2 text-[13.5px]">“Als u drie dingen mag noemen die uw verzekering echt goed moet regelen: welke zijn dat?”</p>
       <div className="flex flex-wrap gap-1.5">
         {meta.priorities.map((p: any, n: number) => {
           const i = top.indexOf(p.key);
           return (
             <button key={p.key} onClick={() => toggle(p.key)} aria-pressed={i >= 0}
-              className={cn("rounded-full px-3 py-1 text-[12.5px] font-semibold ring-1", i >= 0 ? "bg-[#e0a800] text-ink ring-[#e0a800]" : suggest.includes(p.key) ? "bg-white ring-2 ring-[#e0a800]" : "bg-white text-ink-muted ring-line hover:text-ink")}>
-              {numbered && i < 0 && n < 9 && <span className="mr-1.5 text-[11px] font-bold text-ink-faint">{n + 1}</span>}{i >= 0 ? `${i + 1}. ` : ""}{p.label}{suggest.includes(p.key) && i < 0 ? " · uit antwoord" : ""}
+              className={cn("rounded-full px-3 py-1 text-[12px] font-semibold ring-1", i >= 0 ? "bg-[#7b5cf0] text-white ring-[#7b5cf0]" : suggest.includes(p.key) ? "bg-white ring-2 ring-[#7b5cf0]" : "bg-white text-ink-muted ring-line hover:text-ink")}>
+              {numbered && i < 0 && n < 9 && <span className="mr-1.5 text-[12px] font-bold text-ink-faint">{n + 1}</span>}{i >= 0 ? `${i + 1}. ` : ""}{p.label}{suggest.includes(p.key) && i < 0 ? " · uit antwoord" : ""}
             </button>
           );
         })}
@@ -743,10 +797,10 @@ function Priorities({ meta, top, toggle, suggest, numbered }: { meta: any; top: 
             <div key={p.key} className="text-[13.5px]">
               <b>{p.label}:</b> <span className="text-ink-soft">“{meta.why}”</span>
               {why > 0 && <span className="block pl-3 text-ink-soft">→ “{p.ladder}”</span>}
-              {p.note && <span className="block pl-3 text-[12px] text-[#9a6300]">{p.note}</span>}
+              {p.note && <span className="block pl-3 text-[12px] text-[#6f6c88]">{p.note}</span>}
             </div>
           ))}
-          {why === 0 && <button onClick={() => setWhy(1)} className="text-[12.5px] font-semibold text-accent hover:underline">Volgende doorvraag tonen</button>}
+          {why === 0 && <button onClick={() => setWhy(1)} className="text-[12px] font-semibold text-accent hover:underline">Volgende doorvraag tonen</button>}
           <p className="text-[12px] text-ink-muted">De top 3 bepaalt de volgorde van de argumenten, de vergelijking, de afsluiting en de klantvergelijking.</p>
         </div>
       )}
@@ -788,7 +842,7 @@ function Discover(props: DiscoverProps) {
   return (
     <div className="space-y-4">
       <div>
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-muted">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[13.5px] text-ink-muted">
           <span className="shrink-0 tabular">{done} van {data.questions.length} bekend{done ? <button className="ml-2 font-semibold text-accent hover:underline" onClick={() => setAnswers({})}>opnieuw</button> : null}</span>
           <Segmented value={all ? "alle" : "een"} onChange={(v) => setAll(v === "alle")} options={[{ value: "een", label: "Eén vraag tegelijk" }, { value: "alle", label: "Alle vragen" }]} />
         </div>
@@ -840,7 +894,7 @@ function DiscoverFocus({ data, meta, answers, setAnswers, onObjection, next, top
     return () => window.removeEventListener("keydown", on);
   });
   const answered = data.questions.filter((q: any) => answers[q.key]);
-  const keyHint = (k: string) => <kbd className="ml-1 rounded bg-surface px-1 text-[11px] font-bold text-ink-muted">{k}</kbd>;
+  const keyHint = (k: string) => <kbd className="ml-1 rounded bg-surface px-1 text-[12px] font-bold text-ink-muted">{k}</kbd>;
   const bar = (primary: string, opts: { skip?: boolean } = {}) => (
     <div className="mt-4 flex flex-wrap items-center gap-2">
       <Button variant="primary" onClick={advance}>{primary} <CornerDownLeft className="h-4 w-4 opacity-70" /></Button>
@@ -849,7 +903,8 @@ function DiscoverFocus({ data, meta, answers, setAnswers, onObjection, next, top
   );
   return (
     <div className="space-y-3">
-      {!cur ? <Loading /> : cur.kind === "q" ? (
+      <div key={cur ? (cur.kind === "q" ? cur.q.key : cur.kind === "prevent" ? cur.p.key : cur.kind) : "x"} className="vi-in">
+      {!cur ? <Skel /> : cur.kind === "q" ? (
         <div>
           <CoreQuestion q={cur.q} a={answers[cur.q.key]} onPick={(v) => pick(cur.q, v)} onObjection={onObjection} showTip numbered />
           {bar(answers[cur.q.key] ? "Volgende vraag" : "Volgende (zonder antwoord)")}
@@ -860,10 +915,10 @@ function DiscoverFocus({ data, meta, answers, setAnswers, onObjection, next, top
           {bar(top.length ? "Verder" : "Later vragen")}
         </div>
       ) : cur.kind === "prevent" ? (
-        <Card className="p-5" style={tint("#f2994a", 9)}>
+        <Card className="p-5" style={tint("#7b5cf0", 9)}>
           <div className="mb-1 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide"><ShieldCheck className="h-4 w-4" /> Voorkom later ‘{cur.p.label}’</div>
           <p className="text-[16px] font-semibold leading-relaxed">“{cur.p.q}”</p>
-          <p className="mt-1 text-[12.5px] opacity-80">{cur.p.why}</p>
+          <p className="mt-1 text-[12px] opacity-80">{cur.p.why}</p>
           {bar("Gevraagd")}
         </Card>
       ) : cur.kind === "summary" ? (
@@ -876,21 +931,22 @@ function DiscoverFocus({ data, meta, answers, setAnswers, onObjection, next, top
         <Card className="p-5" style={tint("#00866f", 8)}>
           <div className="mb-1 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide"><Flag className="h-4 w-4" /> Proefafsluiting</div>
           <p className="text-[16px] font-semibold leading-relaxed">“{trialClose}”</p>
-          <p className="mt-1 text-[12.5px]">Twijfelt de klant? Vraag waarover, en ga daar eerst op in.</p>
+          <p className="mt-1 text-[12px]">Twijfelt de klant? Vraag waarover, en ga daar eerst op in.</p>
           {bar("Verder", { skip: false })}
         </Card>
       ) : (
         <Card className="p-5">
           <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Check className="h-5 w-5 text-[#00866f]" /> Je weet genoeg om te vergelijken</div>
-          {summary && <p className="text-[14.5px] text-ink-soft">“{summary}”</p>}
+          {summary && <p className="text-[15px] text-ink-soft">“{summary}”</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="primary" onClick={next}>Naar vergelijken <ArrowRight className="h-4 w-4" /></Button>
             <Button variant="ghost" onClick={resetSkipped}>Overgeslagen vragen alsnog</Button>
           </div>
         </Card>
       )}
+      </div>
       {answered.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+        <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
           <span className="font-bold text-ink-faint">Gehoord:</span>
           {answered.map((q: any) => (
             <button key={q.key} onClick={() => setPin(q.key)} title={`Wijzigen: ${q.q}`} className={cn("rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-line hover:bg-surface", pin === q.key && "ring-2 ring-[#00866f]")}>
@@ -913,12 +969,12 @@ function DiscoverAll({ data, meta, answers, setAnswers, onObjection, next, phone
   return (
     <div className="space-y-4">
       <Technique t={data.technique} />
-      <p className="text-[13px] text-ink-muted">{data.note}</p>
+      <p className="text-[13.5px] text-ink-muted">{data.note}</p>
       <Priorities meta={meta} top={top} toggle={togglePrio} suggest={suggestPrio} />
       <PreventHints items={mergePrevent(data.prevent, prevents, meta.prevent)} phase="ontdekken" asked={asked} setAsked={setAsked} />
       <div>
         <div className="mb-2 text-[15px] font-extrabold">Kernvragen voor dit gesprek</div>
-        <p className="mb-2 text-[12.5px] text-ink-muted">Eerst wat bij deze situatie hoort, dan wat de klant belangrijk vindt en waar het verschil zit {data.market ? "met de meeste verzekeraars" : `met ${data.competitor}`}. Begin open, vraag door, en laat de klant bij een kans zelf zeggen wat het betekent.</p>
+        <p className="mb-2 text-[12px] text-ink-muted">Eerst wat bij deze situatie hoort, dan wat de klant belangrijk vindt en waar het verschil zit {data.market ? "met de meeste verzekeraars" : `met ${data.competitor}`}. Begin open, vraag door, en laat de klant bij een kans zelf zeggen wat het betekent.</p>
         <div className={cn("grid gap-3", !phone && "lg:grid-cols-2")}>
           {core.map((q: any) => <CoreQuestion key={q.key} q={q} a={answers[q.key]} onPick={pick(q.key)} onObjection={onObjection} showTip />)}
         </div>
@@ -926,7 +982,7 @@ function DiscoverAll({ data, meta, answers, setAnswers, onObjection, next, phone
       {trialClose && coreDone >= Math.ceil(core.length / 2) && (
         <Card className="flex flex-wrap items-center gap-3 p-4" style={tint("#00866f", 8)}>
           <Flag className="h-5 w-5 shrink-0" />
-          <div className="min-w-0 flex-1"><div className="text-[12px] font-bold uppercase tracking-wide">Proefafsluiting (halverwege)</div><p className="text-[14.5px] font-semibold">“{trialClose}”</p></div>
+          <div className="min-w-0 flex-1"><div className="text-[12px] font-bold uppercase tracking-wide">Proefafsluiting (halverwege)</div><p className="text-[15px] font-semibold">“{trialClose}”</p></div>
           <span className="text-[12px]">Twijfelt de klant? Vraag waarover, en ga daar eerst op in.</span>
         </Card>
       )}
@@ -935,7 +991,7 @@ function DiscoverAll({ data, meta, answers, setAnswers, onObjection, next, phone
         if (!qs.length) return null;
         return (
           <Card key={b} className="divide-y divide-line">
-            <div className="flex items-center justify-between px-4 py-2.5 text-[13px] font-extrabold"><span>{label}</span><span className="text-[12px] font-semibold text-ink-faint">{qs.filter((q: any) => answers[q.key]).length}/{qs.length}</span></div>
+            <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px] font-extrabold"><span>{label}</span><span className="text-[12px] font-semibold text-ink-faint">{qs.filter((q: any) => answers[q.key]).length}/{qs.length}</span></div>
             {qs.map((q: any) => <SmallQuestion key={q.key} q={q} a={answers[q.key]} onPick={pick(q.key)} onObjection={onObjection} />)}
           </Card>
         );
@@ -951,37 +1007,35 @@ function Compare({ ctx, cname, onObjection, phone }: { ctx: any; cname: string; 
   const [moreSc, setMoreSc] = React.useState(false);
   const cmp = useCompare(ctx);
   const sc = useQuery({ queryKey: ["sales-scen", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip], queryFn: () => api.get(`/sales/scenarios/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined }) });
-  if (!cmp.data) return <Loading />;
+  if (!cmp.data) return <Skel />;
   const { pro, con, rel, skip, prio: prioFeat } = rankPoints(ctx, cmp.data);
   const name = ctx.market ? "meeste verzekeraars" : cname;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13px] text-ink-muted">{ctx.market ? cmp.data.note : rel.size || skip.size || prioFeat.size ? "Gesorteerd op de top 3 en wat de klant belangrijk vindt." : "Tip: met de ontdekvragen valt weg wat voor de klant niet telt."}</span>
+        <span className="text-[13.5px] text-ink-muted">{ctx.market ? cmp.data.note : rel.size || skip.size || prioFeat.size ? "Gesorteerd op de top 3 en wat de klant belangrijk vindt." : "Tip: met de ontdekvragen valt weg wat voor de klant niet telt."}</span>
         {!phone && !ctx.market && <Segmented value={full ? "alles" : "klant"} onChange={(v) => setFull(v === "alles")} options={[{ value: "klant", label: "Voor deze klant" }, { value: "alles", label: "Volledige vergelijking" }]} />}
       </div>
       {full && !ctx.market ? <TalkCard pid={ctx.pid} level="" vehicle={ctx.vehicle} persona={ctx.persona} onVehicle={() => {}} inCoach /> : <>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <PointList title="Vertel dit (sterk voor deze klant)" color="#00775f" items={pro} name={name} rel={rel} prio={prioFeat} onObjection={onObjection} empty="Geen aantoonbaar voordeel dat voor deze klant telt." />
-        <PointList title="Benoem dit eerlijk, liefst zelf en vroeg" color="#c0332b" items={con} name={name} rel={rel} prio={prioFeat} onObjection={onObjection} empty={ctx.market ? "Geen punt waar de meeste verzekeraars aantoonbaar ruimer zijn." : `Geen punt waar ${name} aantoonbaar ruimer is (voor zover bekend).`} />
-      </div>
+      <CompareTable pro={pro} con={con} same={cmp.data.same || 0} unknown={cmp.data.unknown || 0} name={ctx.market ? "Meeste verzekeraars" : cname} rel={rel} prio={prioFeat} onObjection={onObjection} stacked={phone} />
       <PriceTool ctx={ctx} />
       <Card className="p-5">
-        <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><BookOpen className="h-5 w-5 text-[#a14fd6]" /> Schadeverhalen: maak het verschil voelbaar</div>
-        <p className="mb-3 text-[12.5px] text-ink-muted">{sc.data?.note}</p>
-        {!sc.data ? <Loading /> : !sc.data.scenarios.length ? <p className="text-[13px] text-ink-muted">Nog te weinig bekend voor een voorbeeld.</p> : (
+        <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><BookOpen className="h-5 w-5 text-ink-faint" /> Schadeverhalen: maak het verschil voelbaar</div>
+        <p className="mb-3 text-[12px] text-ink-muted">{sc.data?.note}</p>
+        {!sc.data ? <Skel /> : !sc.data.scenarios.length ? <Empty>Nog te weinig bekend voor een voorbeeld.</Empty> : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {[...sc.data.scenarios].sort((a: any, b: any) => Number(!!b.relevant) - Number(!!a.relevant)).slice(0, moreSc ? 6 : 1).map((s: any) => (
               <div key={s.key} className={cn("rounded-[14px] p-4 ring-1 ring-line", !s.relevant && "opacity-60")}>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="text-[14.5px] font-bold">{s.title}</div>
-                  <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold" style={tint(s.outcome === "vetera" ? "#00775f" : s.outcome === "concurrent" ? "#c0332b" : s.outcome === "gemengd" ? "#2a78d6" : "#6f6c88")}>{s.outcome === "vetera" ? "Vetera gunstiger" : s.outcome === "concurrent" ? `${ctx.market ? "elders" : name} gunstiger` : s.outcome === "gemengd" ? "deels gunstiger" : "geen verschil"}</span>
+                  <div className="text-[15px] font-bold">{s.title}</div>
+                  <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold" style={tint(s.outcome === "vetera" ? COL.vetera : s.outcome === "concurrent" ? COL.elders : s.outcome === "gemengd" ? COL.anders : COL.neutraal)}>{s.outcome === "vetera" ? "Vetera gunstiger" : s.outcome === "concurrent" ? `${ctx.market ? "elders" : name} gunstiger` : s.outcome === "gemengd" ? "deels gunstiger" : "geen verschil"}</span>
                 </div>
-                <p className="mt-1 text-[13px] italic text-ink-soft">“{s.story}”</p>
+                <p className="mt-1 text-[13.5px] italic text-ink-soft">“{s.story}”</p>
                 <ul className="mt-2 space-y-1">
                   {s.rows.map((r: any) => (
-                    <li key={r.feature} className="text-[12.5px]"><b>{r.feature}</b> <span style={{ color: VERDICT[r.verdict].color }}>({VERDICT[r.verdict].label})</span>: Vetera {r.vetera} · {ctx.market ? "markt" : name} {r.other}
-                      {r.sources.map((x: any, i: number) => <SourceRef key={i} versionId={x.version_id} page={x.page} quote={x.quote} label={x.side === "Vetera" ? "bron V" : "bron C"} className="ml-1" />)}
+                    <li key={r.feature} className="flex items-start gap-1.5 text-[12px]"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: VERDICT[r.verdict].color }} title={VERDICT[r.verdict].label} />
+                      <span className="min-w-0 flex-1"><b>{r.feature}</b>: Vetera {r.vetera} · {ctx.market ? "markt" : name} {r.other}</span>
+                      <Sources items={r.sources.map((x: any) => ({ label: x.side === "Vetera" ? "Vetera" : ctx.market ? "Markt" : name, ...x }))} />
                     </li>
                   ))}
                 </ul>
@@ -989,7 +1043,7 @@ function Compare({ ctx, cname, onObjection, phone }: { ctx: any; cname: string; 
             ))}
           </div>
         )}
-        {sc.data && sc.data.scenarios.length > 1 && <button onClick={() => setMoreSc(!moreSc)} className="mt-3 text-[12.5px] font-semibold text-accent hover:underline">{moreSc ? "Minder" : `Meer schadeverhalen (${Math.min(6, sc.data.scenarios.length) - 1})`}</button>}
+        {sc.data && sc.data.scenarios.length > 1 && <button onClick={() => setMoreSc(!moreSc)} className="mt-3 text-[12px] font-semibold text-accent hover:underline">{moreSc ? "Minder" : `Meer schadeverhalen (${Math.min(6, sc.data.scenarios.length) - 1})`}</button>}
       </Card>
       </>}
     </div>
@@ -1003,31 +1057,71 @@ const PRIO_FEATURES: Record<string, string[]> = {
   diefstal: ["dek_diefstal", "acc_stalling"], evenementen: ["geb_evenementen", "geb_circuit", "dek_transport"], collectie: ["col_meerdere_voertuigen"], service: [],
 };
 
-function PointList({ title, color, items, name, rel, prio, onObjection, empty }: { title: string; color: string; items: any[]; name: string; rel: Set<string>; prio: Set<string>; onObjection: (k: string) => void; empty: string }) {
+/** Vergelijking als tabel: per kenmerk Vetera naast de ander, de ruimere kant licht gekleurd, met één bronicoon. */
+function CompareTable({ pro, con, same, unknown, name, rel, prio, onObjection, stacked }: { pro: any[]; con: any[]; same: number; unknown: number; name: string; rel: Set<string>; prio: Set<string>; onObjection: (k: string) => void; stacked?: boolean }) {
   const [all, setAll] = React.useState(false);
+  const focus = rel.size > 0 || prio.size > 0;
+  const counts = (xs: any[]) => (focus ? xs.filter((x) => rel.has(x.key) || prio.has(x.key)).length : xs.length);
+  const nPro = counts(pro), nCon = counts(con);
+  const rows = [...pro.slice(0, all ? 99 : 3).map((x) => ({ ...x, win: "vetera" })), ...con.slice(0, all ? 99 : 2).map((x) => ({ ...x, win: "elders" }))];
+  const more = pro.length + con.length - rows.length;
+  const total = Math.max(1, pro.length + con.length + same + unknown);
+  const seg = [[pro.length, COL.vetera], [con.length, COL.elders], [same, COL.anders], [unknown, COL.neutraal]] as [number, string][];
+  const cell = (on: boolean, color: string, text: string) => (
+    <div className={cn("rounded-[10px] px-2.5 py-1.5 text-[13.5px]", !on && "text-ink-soft")} style={on ? tint(color, 11) : undefined}>
+      {on && <Check className="mr-1 inline h-3.5 w-3.5" />}{text}
+    </div>
+  );
   return (
-    <Card className="p-5">
-      <div className="mb-3 text-[15px] font-extrabold" style={{ color }}>{title}</div>
-      {!items.length ? <p className="text-[13px] text-ink-muted">{empty}</p> : (
-        <ul className="space-y-2.5">
-          {items.slice(0, all ? 12 : 3).map((x) => (
-            <li key={x.key} className="text-[13.5px]">
-              <div className="flex flex-wrap items-center gap-1.5 font-bold">{x.feature}
-                {prio.has(x.key) && <span className="rounded-full px-1.5 text-[10.5px] font-bold" style={tint("#e0a800", 18)}>top 3</span>}
-                {rel.has(x.key) && <span className="rounded-full px-1.5 text-[10.5px] font-bold" style={tint("#00775f", 14)}>telt voor klant</span>}
-              </div>
-              <div className="text-ink-soft">Vetera: {x.vetera} · {name}: {x.other}
-                {x.vetera_source && <SourceRef versionId={x.vetera_source.version_id} page={x.vetera_source.page} quote={x.vetera_source.quote} label="bron V" className="ml-1" />}
-                {x.other_source && <SourceRef versionId={x.other_source.version_id} page={x.other_source.page} quote={x.other_source.quote} label="bron C" className="ml-1" />}
-              </div>
-              {x.impact && <div className="text-[12px] text-ink-muted">{x.impact}</div>}
-              <button onClick={() => onObjection(`kenmerk:${x.key}`)} className="text-[12px] font-semibold text-accent hover:underline">Wat zeg ik als de klant hierover begint?</button>
-            </li>
-          ))}
-        </ul>
+    <Card className="overflow-hidden">
+      <div className="border-b border-line p-4">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13.5px]">
+          <span className="text-[15px] font-extrabold">Verschillen</span>
+          <span><b style={{ color: COL.vetera }}>Vetera ruimer {pro.length}</b></span>
+          <span><b style={{ color: COL.elders }}>{name} ruimer {con.length}</b></span>
+          <span className="text-ink-muted">gelijk of anders {same} · nog onbekend {unknown}</span>
+        </div>
+        {focus && <div className="mt-1 text-[13.5px]"><Star className="mr-1 inline h-3.5 w-3.5" style={{ color: COL.klant }} />Op wat deze klant belangrijk vindt: <b style={{ color: COL.vetera }}>Vetera ruimer {nPro}</b> · <b style={{ color: COL.elders }}>{name} ruimer {nCon}</b></div>}
+        {<div className="mt-2 flex h-2 overflow-hidden rounded-full bg-surface" aria-hidden>{seg.map(([n, c], i) => n ? <div key={i} style={{ width: `${(100 * n) / total}%`, background: c }} /> : null)}</div>}
+      </div>
+      {!stacked && rows.length > 0 && (
+        <div className="grid grid-cols-[1.25fr_1fr_1fr_56px] gap-x-3 bg-surface/50 px-4 py-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">
+          <span>Kenmerk</span><span>Vetera</span><span>{name}</span><span />
+        </div>
       )}
-      {items.length > 3 && <button onClick={() => setAll(!all)} className="mt-3 text-[12.5px] font-semibold text-accent hover:underline">{all ? "Alleen de belangrijkste 3" : `Alle ${Math.min(12, items.length)} tonen`}</button>}
+      {!rows.length ? <div className="p-4"><Empty>Nog geen aantoonbaar verschil bekend dat voor deze klant telt.</Empty></div> : (
+        <div className="divide-y divide-line">
+          {rows.map((x) => (
+            <div key={x.key} className={cn("grid items-start gap-x-3 gap-y-1.5 px-4 py-3", stacked ? "grid-cols-2" : "grid-cols-[1.25fr_1fr_1fr_56px]")}>
+              <div className={cn("min-w-0", stacked && "col-span-2 flex items-start justify-between gap-2")}>
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-bold">{x.feature}
+                    {prio.has(x.key) && <Star className="h-3.5 w-3.5" style={{ color: COL.klant }} aria-label="top 3" />}
+                    {!prio.has(x.key) && rel.has(x.key) && <span className="h-1.5 w-1.5 rounded-full" style={{ background: COL.klant }} title="telt voor de klant" />}
+                  </div>
+                  {x.impact && <div className="text-[12px] text-ink-muted">{x.impact}</div>}
+                </div>
+                {stacked && <RowTools x={x} name={name} onObjection={onObjection} />}
+              </div>
+              {cell(x.win === "vetera", COL.vetera, x.vetera)}
+              {cell(x.win === "elders", COL.elders, x.other)}
+              {!stacked && <RowTools x={x} name={name} onObjection={onObjection} />}
+            </div>
+          ))}
+        </div>
+      )}
+      {(more > 0 || all) && <button onClick={() => setAll(!all)} className="w-full border-t border-line px-4 py-2.5 text-left text-[12px] font-semibold text-accent hover:bg-surface/50">{all ? "Alleen de belangrijkste tonen" : `Alle ${pro.length + con.length} verschillen tonen`}</button>}
+      <div className="border-t border-line px-4 py-2 text-[12px] text-ink-muted"><Star className="mr-1 inline h-3 w-3" style={{ color: COL.klant }} />top 3 van de klant · rood benoem je zelf, liefst vroeg</div>
     </Card>
+  );
+}
+
+function RowTools({ x, name, onObjection }: { x: any; name: string; onObjection: (k: string) => void }) {
+  return (
+    <div className="flex items-center gap-0.5">
+      <Sources items={[{ label: "Vetera", ...x.vetera_source }, { label: name, ...x.other_source }]} />
+      <button onClick={() => onObjection(`kenmerk:${x.key}`)} title="Wat zeg ik als de klant hierover begint?" aria-label={`Wat zeg ik over ${x.feature}?`} className="rounded-md p-1 text-accent hover:bg-surface"><MessageCircle className="h-3.5 w-3.5" /></button>
+    </div>
   );
 }
 
@@ -1037,7 +1131,13 @@ const parse = (s: string) => { const n = Number(String(s).replace(/\./g, "").rep
 function PriceTool({ ctx }: { ctx: any }) {
   const { data } = useQuery({ queryKey: ["sales-price", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip], queryFn: () => api.get(`/sales/price/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined }) });
   const [v, setV] = React.useState(""), [o, setO] = React.useState(""), [dmg, setDmg] = React.useState("2000");
+  const [open, setOpen] = React.useState(() => (ctx.top || "").split(",").includes("premie"));
   if (!data) return null;
+  if (!open) return (
+    <button id="prijs" onClick={() => setOpen(true)} className="flex w-full items-center gap-2 rounded-[16px] bg-white px-5 py-3.5 text-left shadow-soft ring-1 ring-line hover:bg-surface/50">
+      <Calculator className="h-5 w-5 text-ink-faint" /><span className="text-[15px] font-extrabold">Prijs omrekenen</span><span className="text-[12px] text-ink-muted">als de klant over de prijs begint</span><ChevronDown className="ml-auto h-4 w-4 text-ink-faint" />
+    </button>
+  );
   const pv = parse(v), po = parse(o), d = parse(dmg) || 0;
   const diff = pv != null && po != null ? pv - po : null;
   const er = data.deductible;
@@ -1045,8 +1145,8 @@ function PriceTool({ ctx }: { ctx: any }) {
   const other = data.market ? "elders" : data.competitor;
   return (
     <Card id="prijs" className="p-5">
-      <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Calculator className="h-5 w-5 text-[#f2994a]" /> Prijsbezwaar omrekenen</div>
-      <p className="mb-3 text-[12.5px] text-ink-muted">Eerst de prijsladder: “Wat bedoelt u met goedkoper: wat u per maand betaalt, of wat u bij een schade zelf betaalt?” {data.note}</p>
+      <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Calculator className="h-5 w-5 text-ink-faint" /> Prijs omrekenen<button onClick={() => setOpen(false)} className="ml-auto text-[12px] font-semibold text-accent hover:underline">Inklappen</button></div>
+      <p className="mb-3 text-[12px] text-ink-muted">Eerst de prijsladder: “Wat bedoelt u met goedkoper: wat u per maand betaalt, of wat u bij een schade zelf betaalt?” {data.note}</p>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.2fr]">
         <div className="space-y-2.5">
           <PriceInput label="Jaarpremie Vetera" value={v} onChange={setV} hint="uit je rekentool" />
@@ -1054,20 +1154,20 @@ function PriceTool({ ctx }: { ctx: any }) {
           {data.profiles.avg_diff_pct != null && <p className="text-[12px] text-ink-muted">Rekenprofielen: {data.competitor} gemiddeld {Math.abs(data.profiles.avg_diff_pct).toFixed(0)}% {data.profiles.avg_diff_pct < 0 ? "goedkoper" : "duurder"} ({data.profiles.profiles} profiel(en)).</p>}
         </div>
         <div className="rounded-[14px] bg-surface p-4">
-          {diff == null ? <p className="text-[13px] text-ink-muted">Vul beide jaarpremies in. Niets wordt geschat of opgeslagen.</p> : (
+          {diff == null ? <Empty>Vul beide jaarpremies in. Niets wordt geschat of opgeslagen.</Empty> : (
             <>
               <div className="text-[12px] font-semibold uppercase tracking-wide text-ink-faint">Verschil</div>
               <div className="text-[28px] font-extrabold tabular leading-tight">{diff > 0 ? `Vetera ${eur0(diff)} duurder` : diff < 0 ? `Vetera ${eur0(-diff)} goedkoper` : "Even duur"}</div>
-              {diff > 0 && <div className="text-[15px] font-bold text-[#00775f]">= {eur0(diff / 12)} per maand · {eur0(diff / 52)} per week</div>}
+              {diff > 0 && <div className="text-[15px] font-bold" style={{ color: COL.vetera }}>= {eur0(diff / 12)} per maand · {eur0(diff / 52)} per week</div>}
               {erDiff != null && erDiff !== 0 && (
-                <div className="mt-2 text-[13px]">Bij één schade van <input aria-label="Schadebedrag" value={dmg} onChange={(e) => setDmg(e.target.value)} className="mx-1 h-7 w-20 rounded-[8px] border-0 bg-white px-2 text-right tabular ring-1 ring-line" /> betaalt de klant aan eigen risico bij Vetera <b>{eur0(Math.abs(erDiff))} {erDiff > 0 ? "minder" : "meer"}</b> ({er.vetera_text} tegenover {er.other_text}).</div>
+                <div className="mt-2 text-[13.5px]">Bij één schade van <input aria-label="Schadebedrag" value={dmg} onChange={(e) => setDmg(e.target.value)} className="mx-1 h-7 w-20 rounded-[8px] border-0 bg-white px-2 text-right tabular ring-1 ring-line" /> betaalt de klant aan eigen risico bij Vetera <b>{eur0(Math.abs(erDiff))} {erDiff > 0 ? "minder" : "meer"}</b> ({er.vetera_text} tegenover {er.other_text}).</div>
               )}
               {diff > 0 && data.strengths.length > 0 && (
-                <div className="mt-3 text-[13px]"><b>Daarvoor krijgt de klant:</b>
+                <div className="mt-3 text-[13.5px]"><b>Daarvoor krijgt de klant:</b>
                   <ul className="mt-1 list-disc pl-5">{data.strengths.map((s: any) => <li key={s.feature}>{s.feature}: {s.vetera} ({other}: {s.other})</li>)}</ul>
                 </div>
               )}
-              {diff > 0 && <p className="mt-3 rounded-[10px] bg-white p-2.5 text-[13px] italic">“Het verschil is {eur0(diff / 12)} per maand. Daarvoor {data.strengths[0] ? `is bijvoorbeeld ${data.strengths[0].feature.toLowerCase()} bij ons ${data.strengths[0].vetera}` : "krijgt u wat ik net liet zien"}. Wat is dat voor u waard?”</p>}
+              {diff > 0 && <p className="mt-3 rounded-[10px] bg-white p-2.5 text-[13.5px] italic">“Het verschil is {eur0(diff / 12)} per maand. Daarvoor {data.strengths[0] ? `is bijvoorbeeld ${data.strengths[0].feature.toLowerCase()} bij ons ${data.strengths[0].vetera}` : "krijgt u wat ik net liet zien"}. Wat is dat voor u waard?”</p>}
             </>
           )}
         </div>
@@ -1079,9 +1179,9 @@ function PriceTool({ ctx }: { ctx: any }) {
 function PriceInput({ label, value, onChange, hint }: { label: string; value: string; onChange: (s: string) => void; hint?: string }) {
   return (
     <label className="block">
-      <span className="text-[12.5px] font-semibold">{label}{hint && <span className="font-normal text-ink-faint"> · {hint}</span>}</span>
+      <span className="text-[12px] font-semibold">{label}{hint && <span className="font-normal text-ink-faint"> · {hint}</span>}</span>
       <input inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="€ per jaar" autoComplete="off"
-        className="mt-1 h-10 w-full rounded-[10px] border-0 bg-surface px-3 text-[15px] tabular ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#f2994a]" />
+        className="mt-1 h-10 w-full rounded-[10px] border-0 bg-surface px-3 text-[15px] tabular ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]" />
     </label>
   );
 }
@@ -1092,7 +1192,7 @@ function Objections({ ctx, selected, onSelect }: { ctx: any; selected: string | 
   const key = selected || "prijs";
   const ans = useQuery({ queryKey: ["sales-obj", ctx.pid, key, ctx.vehicle, ctx.persona, ctx.skip, ctx.situation], queryFn: () => api.get(`/sales/objection/${ctx.pid}`, { key, vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined, situation: ctx.situation || undefined }), placeholderData: (p) => p });
   const [showAll, setShowAll] = React.useState(false);
-  if (!menu.data) return <Loading />;
+  if (!menu.data) return <Skel />;
   const feats = menu.data.features.filter((f: any) => showAll || f.verdict !== "onbekend");
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_1fr]">
@@ -1100,7 +1200,7 @@ function Objections({ ctx, selected, onSelect }: { ctx: any; selected: string | 
         <div className="mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">De klant zegt…</div>
         <div className="space-y-1">
           {menu.data.fixed.map((o: any) => (
-            <button key={o.key} onClick={() => onSelect(o.key)} className={cn("w-full rounded-[10px] px-3 py-2 text-left text-[13.5px] font-semibold", key === o.key ? "bg-[#7b5cf0] text-white" : "hover:bg-surface")}>“{o.says}”</button>
+            <button key={o.key} onClick={() => onSelect(o.key)} className={cn("w-full rounded-[10px] px-3 py-2 text-left text-[13.5px] font-semibold", key === o.key ? "bg-ink text-white" : "hover:bg-surface")}>“{o.says}”</button>
           ))}
         </div>
         <div className="mb-2 mt-4 text-[12px] font-bold uppercase tracking-wide text-ink-faint">“Daar is … beter”</div>
@@ -1111,12 +1211,11 @@ function Objections({ ctx, selected, onSelect }: { ctx: any; selected: string | 
         </div>
         <button onClick={() => setShowAll(!showAll)} className="mt-2 text-[12px] font-semibold text-accent hover:underline">{showAll ? "Alleen bekende kenmerken" : "Ook onbekende kenmerken"}</button>
       </Card>
-      {!ans.data ? <Loading /> : <ObjectionAnswer a={ans.data} pid={ctx.pid} situation={ctx.situation} />}
+      {!ans.data ? <Skel /> : <ObjectionAnswer a={ans.data} pid={ctx.pid} situation={ctx.situation} />}
     </div>
   );
 }
 
-const STEP_COLOR: Record<string, string> = { Erkennen: "#2a78d6", Vragen: "#7b5cf0", Onderbouwen: "#00866f", Voorstel: "#f2994a" };
 
 function ObjectionAnswer({ a, pid, situation }: { a: any; pid: number; situation?: string }) {
   const [asked, setAsked] = React.useState(false);
@@ -1136,38 +1235,38 @@ function ObjectionAnswer({ a, pid, situation }: { a: any; pid: number; situation
       <div className="border-b border-line px-5 py-4">
         <div className="text-[12px] font-bold uppercase tracking-wide text-ink-faint">De klant zegt</div>
         <div className="text-[20px] font-extrabold leading-snug">“{a.says}”</div>
-        {a.verdict && <span className="mt-1 inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold" style={tint(VERDICT[a.verdict].color)}>Feit: {VERDICT[a.verdict].label}</span>}
+        {a.verdict && <span className="mt-1 inline-block rounded-full px-2 py-0.5 text-[12px] font-bold" style={tint(VERDICT[a.verdict].color)}>Feit: {VERDICT[a.verdict].label}</span>}
       </div>
       {a.scripts.length > 0 && (
         <div className="border-b border-line px-5 py-3 text-[13.5px]" style={tint("#00775f", 10)}>
-          <div className="text-[11.5px] font-bold uppercase tracking-wide">Werkt in de praktijk · vastgezet door teamleider</div>
-          {a.scripts.map((s: any) => <p key={s.id} className="mt-1">“{s.text}”{s.author && <span className="text-[12px] opacity-75"> ({s.author})</span>}{s.situation && <span className="ml-1 rounded-full bg-white/60 px-1.5 text-[11px] font-bold">voor deze situatie</span>}</p>)}
+          <div className="text-[12px] font-bold uppercase tracking-wide">Werkt in de praktijk · vastgezet door teamleider</div>
+          {a.scripts.map((s: any) => <p key={s.id} className="mt-1">“{s.text}”{s.author && <span className="text-[12px] opacity-75"> ({s.author})</span>}{s.situation && <span className="ml-1 rounded-full bg-white/60 px-1.5 text-[12px] font-bold">voor deze situatie</span>}</p>)}
         </div>
       )}
       <ol className="space-y-3 px-5 py-4">
         {a.steps.map((s: any, i: number) => (
           <li key={i} className="flex gap-3">
-            <span className="mt-0.5 h-fit shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold" style={tint(STEP_COLOR[s.step] || "#6f6c88")}>{s.step}</span>
+            <span className="mt-0.5 flex w-[96px] shrink-0 items-center gap-1.5 text-[12px] font-semibold text-ink-faint"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-surface text-[12px] font-bold text-ink-muted">{i + 1}</span>{s.step}</span>
             <div className="min-w-0">
-              <p className="text-[14.5px] leading-relaxed">{s.text}</p>
+              <p className="text-[15px] leading-relaxed">{s.text}</p>
               {s.note && <p className="mt-0.5 flex gap-1 text-[12px] text-ink-muted"><Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />{s.note}</p>}
-              {s.sources.length > 0 && <div className="mt-0.5 flex flex-wrap gap-2 text-[12px]">{s.sources.map((x: any, j: number) => <SourceRef key={j} versionId={x.version_id} page={x.page} quote={x.quote} label={`bron ${x.side}`} />)}</div>}
+              {s.sources.length > 0 && <Sources items={s.sources.map((x: any) => ({ label: x.side, ...x }))} />}
             </div>
           </li>
         ))}
       </ol>
-      {a.careful && <div className="mx-5 mb-3 flex gap-2 rounded-[10px] p-2.5 text-[12.5px] font-semibold" style={tint("#9a6300", 12)}><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{a.careful}</div>}
+      {a.careful && <div className="mx-5 mb-3 flex gap-2 rounded-[10px] p-2.5 text-[12px] font-semibold" style={tint(COL.neutraal, 12)}><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{a.careful}</div>}
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface/50 px-5 py-3">
-        {a.tools.includes("prijs") && <span className="text-[12.5px] text-ink-muted">Reken het om bij <b>Vergelijken → Prijsbezwaar</b>.</span>}
+        {a.tools.includes("prijs") && <span className="text-[12px] text-ink-muted">Reken het om bij <b>Vergelijken → Prijsbezwaar</b>.</span>}
         {a.action === "uitzoeken" && <Button size="sm" variant="primary" disabled={asked} icon={<HelpCircle className="h-3.5 w-3.5" />} onClick={research}>{asked ? "Doorgezet" : "Uitzoeken"}</Button>}
         <Button size="sm" variant="ghost" onClick={() => setProp(prop ? null : { author: me, text: "", onlyHere: false })}>Mijn antwoord werkte: voorstellen</Button>
-        <span className="ml-auto text-[11.5px] text-ink-faint">{a.note}</span>
+        <span className="ml-auto text-[12px] text-ink-faint">{a.note}</span>
       </div>
       {prop && (
         <div className="space-y-2 border-t border-line px-5 py-3">
           <textarea value={prop.text} onChange={(e) => setProp({ ...prop, text: e.target.value })} rows={3} aria-label="Jouw antwoord" placeholder="Wat zei je precies, en waarom werkte het? (zonder klantgegevens)" className="w-full rounded-[10px] border-0 bg-surface p-3 text-[13.5px] ring-1 ring-line" />
-          {situation && <label className="flex items-center gap-2 text-[12.5px] font-semibold"><input type="checkbox" checked={prop.onlyHere} onChange={(e) => setProp({ ...prop, onlyHere: e.target.checked })} /> Alleen voor deze gesprekssituatie</label>}
-          <div className="flex gap-2"><input value={prop.author} onChange={(e) => setProp({ ...prop, author: e.target.value })} placeholder="Je voornaam" aria-label="Je voornaam" className="h-9 flex-1 rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" /><Button size="sm" variant="primary" onClick={propose}>Voorstellen</Button></div>
+          {situation && <label className="flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked={prop.onlyHere} onChange={(e) => setProp({ ...prop, onlyHere: e.target.checked })} /> Alleen voor deze gesprekssituatie</label>}
+          <div className="flex gap-2"><input value={prop.author} onChange={(e) => setProp({ ...prop, author: e.target.value })} placeholder="Je voornaam" aria-label="Je voornaam" className="h-9 flex-1 rounded-[10px] border-0 bg-surface px-3 text-[13.5px] ring-1 ring-line" /><Button size="sm" variant="primary" onClick={propose}>Voorstellen</Button></div>
         </div>
       )}
     </Card>
@@ -1185,6 +1284,7 @@ function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: 
   const [rec, setRec] = React.useState<{ objection: string; argument: string; outcome: string }>({ objection: "", argument: "", outcome: "" });
   const [savedId, setSavedId] = React.useState<number | null>(null);
   const [tune, setTune] = React.useState(false);
+  const [showMail, setShowMail] = React.useState(false);
   const ATTACH = "In de bijlage vindt u een overzicht van wat voor u belangrijk is, met de voorwaarden naast elkaar.\n\n";
   React.useEffect(() => { if (data) setMail(data.mail.replace("Ik stuur de polisvoorwaarden mee", (attach ? ATTACH : "") + "Ik stuur de polisvoorwaarden mee")); }, [data]); // eslint-disable-line
   const toggleAttach = (v: boolean) => { setAttach(v); setMail((m) => (v ? (m.includes(ATTACH) ? m : m.replace("Ik stuur de polisvoorwaarden mee", ATTACH + "Ik stuur de polisvoorwaarden mee")) : m.replace(ATTACH, ""))); };
@@ -1206,61 +1306,63 @@ function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: 
   };
   const label = (k: string) => menu.data?.fixed.find((o: any) => o.key === k)?.label || menu.data?.features.find((o: any) => o.key === k)?.label || k;
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.3fr]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <div className="space-y-4">
         {(!ctx.top || sensitive || !data) && (
-          <p className="rounded-[12px] bg-surface p-3 text-[12.5px] text-ink-muted">
+          <Empty>
             {!data ? "Nog geen afsluitzinnen: er is te weinig vastgelegd om te vergelijken." : sensitive ? "Rustig afronden: de afsluitzinnen staan in de balk bovenaan, zonder druk." : "Tip: met de top 3 van de klant (Ontdekken) verwijst de afsluitzin bovenaan terug naar wat de klant zelf het belangrijkst vond."}
-          </p>
+          </Empty>
         )}
         <Card className="p-5">
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[15px] font-extrabold">Hoe liep het af?</span>
-            <button onClick={() => setTune(!tune)} className="text-[12.5px] font-semibold text-accent hover:underline" aria-expanded={tune}>{tune ? "Minder" : "Aanpassen"}</button>
+            <button onClick={() => setTune(!tune)} className="text-[12px] font-semibold text-accent hover:underline" aria-expanded={tune}>{tune ? "Minder" : "Aanpassen"}</button>
           </div>
           <div className="grid grid-cols-3 gap-2">
             {([["behouden", "Kiest Vetera", "#00775f"], ["verloren", "Elders", "#c0332b"], ["onbekend", "Nog open", "#6f6c88"]] as const).map(([k, l, c]) => (
               <button key={k} onClick={() => save({ outcome: k })} aria-pressed={rec.outcome === k}
-                className={cn("rounded-[12px] px-2 py-3 text-[14px] font-bold ring-1 transition-colors", rec.outcome === k ? "text-white" : "bg-white ring-line hover:bg-surface")}
+                className={cn("rounded-[12px] px-2 py-3 text-[13.5px] font-bold ring-1 transition-colors", rec.outcome === k ? "text-white" : "bg-white ring-line hover:bg-surface")}
                 style={rec.outcome === k ? { background: c, boxShadow: `0 0 0 1px ${c}` } : undefined}>{l}</button>
             ))}
           </div>
           <p className="mt-2 text-[12px] text-ink-muted">{savedId ? "Vastgelegd. " : ""}Bezwaar: <b>{rec.objection ? label(rec.objection) : "geen"}</b>{rec.argument ? <> · argument: <b>{rec.argument === "prijs" ? "Prijs" : rec.argument === "geen" ? "Geen" : label(`kenmerk:${rec.argument}`)}</b></> : null}</p>
           {tune && (
-            <div className="mt-3 space-y-3 text-[13px]">
+            <div className="mt-3 space-y-3 text-[13.5px]">
               <div><div className="mb-1 font-semibold">Belangrijkste bezwaar</div>
                 <div className="flex flex-wrap gap-1.5">{[...new Set([...used, "prijs", "loyaliteit", "nadenken"])].slice(0, 7).map((k) => <Pick key={k} on={rec.objection === k} onClick={() => setRec({ ...rec, objection: k })}>{label(k)}</Pick>)}</div></div>
               <div><div className="mb-1 font-semibold">Argument dat je gebruikte</div>
                 <div className="flex flex-wrap gap-1.5">{[...(data?.points || []), "prijs", "geen"].map((k: string) => <Pick key={k} on={rec.argument === k} onClick={() => (savedId ? save({ argument: k }) : setRec({ ...rec, argument: k }))}>{k === "prijs" ? "Prijs" : k === "geen" ? "Geen" : label(`kenmerk:${k}`)}</Pick>)}</div></div>
-              {savedId && <p className="text-[11.5px] text-ink-muted">Het bezwaar staat al vast; afloop en argument kun je nog wijzigen.</p>}
+              {savedId && <p className="text-[12px] text-ink-muted">Het bezwaar staat al vast; afloop en argument kun je nog wijzigen.</p>}
             </div>
           )}
-          <p className="mt-2 text-[11.5px] text-ink-muted">Alleen situatie, koopstijl, bezwaar, argument en afloop. Geen naam, offerte of andere klantgegevens.{me ? ` Telt mee in jouw voortgang (${me}).` : ""}</p>
+          <p className="mt-2 text-[12px] text-ink-muted">Alleen situatie, koopstijl, bezwaar, argument en afloop. Geen naam, offerte of andere klantgegevens.{me ? ` Telt mee in jouw voortgang (${me}).` : ""}</p>
         </Card>
         <Card className="p-5">
-          <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><FileText className="h-5 w-5 text-[#2a78d6]" /> Klantvergelijking (A4)</div>
-          <p className="mb-3 text-[12.5px] text-ink-muted">Eén pagina in klanttaal: wat de klant belangrijk vindt, en hoe dat bij Vetera en {ctx.market ? "de meeste verzekeraars" : "de huidige verzekeraar"} geregeld is. Alleen gecontroleerde gegevens; eerlijk waar de ander ruimer is.</p>
+          <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><FileText className="h-5 w-5 text-ink-faint" /> Klantvergelijking (A4)</div>
+          <p className="mb-3 text-[12px] text-ink-muted">Eén pagina in klanttaal: wat de klant belangrijk vindt, en hoe dat bij Vetera en {ctx.market ? "de meeste verzekeraars" : "de huidige verzekeraar"} geregeld is. Alleen gecontroleerde gegevens; eerlijk waar de ander ruimer is.</p>
           <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.open(sheetUrl, "_blank")}>Openen en opslaan als pdf</Button>
         </Card>
       </div>
       <Card className="p-5">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="text-[15px] font-extrabold">Vervolgmail</div>
-          <div className="flex gap-2">
+          {showMail ? <div className="flex gap-2">
             {ai.allowed && ctx.pid ? <Button size="sm" variant="ghost" icon={<Sparkles className="h-3.5 w-3.5" />} loading={ai.busy} onClick={() => ai.start({ provider_id: ctx.pid, vehicle: ctx.vehicle, keys: data?.points || [], draft: mail })}>Vriendelijker (AI)</Button> : null}
             <Button size="sm" variant="primary" icon={<Copy className="h-3.5 w-3.5" />} onClick={copy}>Kopiëren</Button>
-          </div>
+          </div> : <Button size="sm" variant="secondary" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => setShowMail(true)}>Mail maken</Button>}
         </div>
+        {!showMail ? <p className="text-[13.5px] text-ink-muted">Een feitelijke mail met wat de klant belangrijk vond, klaar om te kopiëren. De naam van de klant vul je pas in je mailprogramma in.</p> : <div className="vi-in">
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <input value={adv} onChange={(e) => setAdv(e.target.value)} placeholder="Jouw naam" aria-label="Jouw naam" className="h-9 w-[180px] rounded-[10px] border-0 bg-surface px-3 text-[13px] ring-1 ring-line" />
+          <input value={adv} onChange={(e) => setAdv(e.target.value)} placeholder="Jouw naam" aria-label="Jouw naam" className="h-9 w-[180px] rounded-[10px] border-0 bg-surface px-3 text-[13.5px] ring-1 ring-line" />
           <span className="text-[12px] text-ink-muted">‘{"{naam}"}’ vul je pas in je mailprogramma in.</span>
         </div>
-        <label className="mb-2 flex items-center gap-2 text-[12.5px] font-semibold"><input type="checkbox" checked={attach} onChange={(e) => toggleAttach(e.target.checked)} /> Klantvergelijking als bijlage noemen</label>
+        <label className="mb-2 flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked={attach} onChange={(e) => toggleAttach(e.target.checked)} /> Klantvergelijking als bijlage noemen</label>
         <textarea value={mail} onChange={(e) => setMail(e.target.value)} rows={14} aria-label="Vervolgmail" className="w-full rounded-[12px] border-0 bg-surface p-3 text-[13.5px] leading-relaxed ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]" />
         {warn.length > 0 ? (
-          <div className="mt-2 space-y-1">{warn.map((w, i) => <div key={i} className="flex gap-1.5 text-[12.5px] font-semibold text-[#9a6300]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w.match ? <>‘{w.match}’: </> : null}{w.why}</div>)}</div>
-        ) : <div className="mt-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-[#00775f]"><Check className="h-3.5 w-3.5" /> Toon gecontroleerd: feitelijk, zonder garanties of negatieve uitspraken</div>}
-        {data && <p className="mt-2 text-[11.5px] text-ink-muted">{data.note}</p>}
+          <div className="mt-2 space-y-1">{warn.map((w, i) => <div key={i} className="flex gap-1.5 text-[12px] font-semibold text-ink-soft"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w.match ? <>‘{w.match}’: </> : null}{w.why}</div>)}</div>
+        ) : <div className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted"><Check className="h-3.5 w-3.5" /> Toon gecontroleerd: feitelijk, zonder garanties of negatieve uitspraken</div>}
+        {data && <p className="mt-2 text-[12px] text-ink-muted">{data.note}</p>}
+        </div>}
       </Card>
       {ai.dialog}
     </div>
@@ -1268,5 +1370,5 @@ function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: 
 }
 
 function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button onClick={onClick} className={cn("rounded-full px-3 py-1 text-[12.5px] font-semibold ring-1", on ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-surface")}>{children}</button>;
+  return <button onClick={onClick} className={cn("rounded-full px-3 py-1 text-[12px] font-semibold ring-1", on ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:bg-surface")}>{children}</button>;
 }
