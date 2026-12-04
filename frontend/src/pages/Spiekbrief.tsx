@@ -61,12 +61,12 @@ export default function Spiekbrief() {
               {P.situation.sales && <p className="mt-1 text-[12.5px]"><b>Prijs vroeg?</b> “Daar kom ik zeker op. Eerst wil ik weten wat bij u past.”</p>}
             </div>
             <div>
-              <h2 className="mb-1 text-[14px] font-extrabold text-[#c76a12]">2. Bezwaren vóór zijn</h2>
+              <h2 className="mb-1 text-[14px] font-extrabold text-[#7b5cf0]">2. Bezwaren vóór zijn</h2>
               <ul className="space-y-1 text-[12.5px]">{P.prevent.map((p: any) => <li key={p.key}><b>{p.label}:</b> “{p.q}”</li>)}</ul>
             </div>
             {P.priorities.length > 0 && (
               <div>
-                <h2 className="mb-1 text-[14px] font-extrabold text-[#9a6300]">3. Top 3 van de klant</h2>
+                <h2 className="mb-1 text-[14px] font-extrabold text-[#7b5cf0]">3. Top 3 van de klant</h2>
                 <ol className="list-decimal space-y-0.5 pl-5 text-[12.5px]">{P.priorities.map((p: any) => <li key={p.key}>{p.label}: “{p.ladder}”</li>)}</ol>
               </div>
             )}
@@ -74,7 +74,7 @@ export default function Spiekbrief() {
               <div>
                 <h2 className="mb-1 text-[14px] font-extrabold text-[#4b32b8]">Zo pak je deze klant aan</h2>
                 <ul className="space-y-0.5 text-[12.5px]">{[...(P.style?.how || []), ...(P.profile?.tips || [])].map((h: string) => <li key={h}>• {h}</li>)}</ul>
-                {P.style && <p className="mt-1 text-[12.5px] text-[#9b2620]"><b>Niet:</b> {P.style.dont}</p>}
+                {P.style && <p className="mt-1 text-[12.5px] text-[#c0332b]"><b>Niet:</b> {P.style.dont}</p>}
               </div>
             )}
             <div>
@@ -83,9 +83,9 @@ export default function Spiekbrief() {
               <ul className="space-y-0.5 text-[12.5px]">{P.closing.map((c: string) => <li key={c}>“{c}”</li>)}</ul>
             </div>
             <div>
-              <h2 className="mb-1 text-[14px] font-extrabold text-[#9b2620]">Niet doen</h2>
+              <h2 className="mb-1 text-[14px] font-extrabold text-[#c0332b]">Niet doen</h2>
               <ul className="space-y-0.5 text-[12.5px]">{P.donts.map((d: string) => <li key={d}>• {d}</li>)}</ul>
-              {P.early_honest.map((x: any) => <p key={x.feature} className="mt-1 rounded-lg bg-[#fff1ef] p-1.5 text-[12px] text-[#9b2620]">Noem zelf: {x.say}</p>)}
+              {P.early_honest.map((x: any) => <p key={x.feature} className="mt-1 rounded-lg bg-[#fff1ef] p-1.5 text-[12px] text-[#c0332b]">Noem zelf: {x.say}</p>)}
             </div>
           </div>
         </section>
@@ -123,11 +123,11 @@ export default function Spiekbrief() {
             <section className="break-inside-avoid">
               <h2 className="mb-2 text-[15px] font-extrabold text-[#00866f]">Sterkste punten</h2>
               <ul className="space-y-1.5 text-[13px]">{cheat.data.strengths.map((x: any) => <li key={x.feature}><b>{x.feature}</b>: Vetera {x.vetera}; {name} {x.other}{x.careful ? " *" : ""}</li>)}</ul>
-              {cheat.data.honest && <p className="mt-3 rounded-lg bg-[#fff1ef] p-2 text-[13px] text-[#9b2620]"><b>Eerlijk punt:</b> {cheat.data.honest.feature}: bij {name} {cheat.data.honest.other}, bij Vetera {cheat.data.honest.vetera}. Vraag: speelt dit voor de klant?</p>}
+              {cheat.data.honest && <p className="mt-3 rounded-lg bg-[#fff1ef] p-2 text-[13px] text-[#c0332b]"><b>Eerlijk punt:</b> {cheat.data.honest.feature}: bij {name} {cheat.data.honest.other}, bij Vetera {cheat.data.honest.vetera}. Vraag: speelt dit voor de klant?</p>}
             </section>
           </div>
           <section className="mt-6 break-inside-avoid">
-            <h2 className="mb-2 text-[15px] font-extrabold text-[#c76a12]">Meest gehoorde bezwaren</h2>
+            <h2 className="mb-2 text-[15px] font-extrabold text-[#7b5cf0]">Meest gehoorde bezwaren</h2>
             {cheat.data.objections.map((o: any) => (
               <p key={o.key} className="mb-2 text-[13px]"><b>“{o.says}”</b>{o.heard ? <span className="text-ink-faint"> ({o.heard}× gehoord)</span> : null} {o.script || o.answer}</p>
             ))}

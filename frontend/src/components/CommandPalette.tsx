@@ -2,7 +2,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Search, Building2, Package, FileText, ListChecks, Quote, Lightbulb, Calculator, CornerDownLeft, Sparkles, type LucideIcon } from "lucide-react";
+import { CheckCircle2, MessagesSquare, Search, Building2, Package, FileText, ListChecks, Quote, Lightbulb, Calculator, CornerDownLeft, Sparkles, type LucideIcon } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { AI_ONLY, MODULES, NAV_ORDER, tileStyle } from "@/lib/modules";
@@ -30,6 +30,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const [idx, setIdx] = React.useState(0);
   const dq = useDebounced(q, 150);
   const { data, isFetching } = useQuery({ queryKey: ["quicksearch", dq], queryFn: () => api.get<any[]>("/insights/quicksearch", { q: dq }), enabled: open && dq.length > 1 });
+  // Gesprek starten: situaties die passen bij wat je typt, of herkend uit hoe de klant begint (‘ik heb net een Kever gekocht’)
+  const meta = useQuery({ queryKey: ["sales-meta"], queryFn: () => api.get("/sales/meta"), staleTime: Infinity, enabled: open });
+  const sig = useQuery({ queryKey: ["signals", dq], queryFn: () => api.get("/sales/signals", { q: dq }), enabled: open && dq.length > 5 });
   const ans = useQuery({ queryKey: ["answer", dq], queryFn: () => api.get<any[]>("/insights/answer", { q: dq }), enabled: open && dq.length > 3 });
   React.useEffect(() => { if (open) { setQ(""); setIdx(0); } }, [open]);
   React.useEffect(() => setIdx(0), [dq, data]);
@@ -38,6 +41,14 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const items: Item[] = React.useMemo(() => {
     const out: Item[] = [];
     const ql = q.toLowerCase().trim();
+    const startTalk = (s: string, label: string, sub: string, k: string) => out.push({ key: k, title: `Gesprek starten: ${label}`, subtitle: sub, icon: MessagesSquare, color: MODULES.gesprek.color, group: "Gesprek",
+      run: go(() => { try { sessionStorage.removeItem("vi-gesprek"); } catch { /* */ } nav(`/gesprek?s=${s}&nieuw=1`); }) });
+    const sits: any[] = meta.data?.situations || [];
+    const words = ql.split(/\s+/).filter((w) => w.length > 2);
+    const hit = sig.data?.situation ? sits.find((x) => x.key === sig.data.situation) : null;
+    if (hit) startTalk(hit.key, hit.label, `Herkend uit wat je typte${sig.data.style_label ? ` · koopstijl: ${sig.data.style_label}` : ""}`, "talk-sig");
+    if (ql.startsWith("gesprek") || ql.startsWith("klant")) sits.filter((x) => x.key !== hit?.key).slice(0, 9).forEach((x) => startTalk(x.key, x.label, x.hint, `talk-${x.key}`));
+    else if (words.length) sits.filter((x) => x.key !== hit?.key && words.some((w) => `${x.label} ${x.short}`.toLowerCase().includes(w))).slice(0, 3).forEach((x) => startTalk(x.key, x.label, x.hint, `talk-${x.key}`));
     (ans.data || []).forEach((a, i) => {
       out.push({ key: `a${i}`, title: `${a.provider}: ${a.value}`, subtitle: `${a.feature}${a.quote ? ` · “${a.quote.slice(0, 90)}${a.quote.length > 90 ? "…" : ""}”` : ""}`,
         icon: CheckCircle2, color: a.status ? "#00a383" : "#8f8ca6", group: "Antwoord",
@@ -56,7 +67,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       });
     });
     return out;
-  }, [q, data, ans.data]); // eslint-disable-line
+  }, [q, data, ans.data, meta.data, sig.data]); // eslint-disable-line
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setIdx((i) => Math.min(items.length - 1, i + 1)); }
@@ -76,7 +87,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           <DialogPrimitive.Description className="sr-only">Zoek aanbieders, producten, documenten, clausules en tekst</DialogPrimitive.Description>
           <div className="flex items-center gap-3 border-b border-line px-4">
             <Search className="h-4 w-4 text-ink-faint" />
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Zoek aanbieders, producten, clausules of tekst in polisvoorwaarden…" className="h-14 flex-1 bg-transparent text-[15px] text-ink placeholder:text-ink-faint focus:outline-none" style={{ boxShadow: "none" }} aria-label="Zoeken" />
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Zoek, of typ hoe de klant begint om een gesprek te starten…" className="h-14 flex-1 bg-transparent text-[15px] text-ink placeholder:text-ink-faint focus:outline-none" style={{ boxShadow: "none" }} aria-label="Zoeken" />
             {isFetching && <span className="text-[11px] text-ink-faint">zoeken…</span>}
           </div>
           <div ref={listRef} className="max-h-[52vh] overflow-y-auto p-2">

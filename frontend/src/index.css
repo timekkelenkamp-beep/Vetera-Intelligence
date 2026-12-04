@@ -79,3 +79,6 @@ html.dark .bg-caution-soft { background-color: rgba(245, 194, 107, 0.14); } html
 @keyframes viIn { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
 .vi-in { animation: viIn .18s ease-out }
 @media (prefers-reduced-motion: reduce) { .vi-in { animation: none } }
+
+/* Grotere tekst (knop ‘Aa’ in de bovenbalk) */
+html.tekst-groot { zoom: 1.15; }

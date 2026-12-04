@@ -1,5 +1,5 @@
 import { Search, Headset, Users, Moon, Sun, HelpCircle } from "lucide-react";
-import { useTheme } from "@/lib/theme";
+import { useTextSize, useTheme } from "@/lib/theme";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,7 @@ export function Topbar({ onSearch }: { onSearch: () => void }) {
   const nav = useNavigate();
   const loc = useLocation();
   const [theme, toggleTheme] = useTheme();
+  const [big, toggleBig] = useTextSize();
   const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
   return (
     <div className="no-print sticky top-0 z-20 border-b border-line bg-[color:var(--app-bg)]/85 backdrop-blur-xl">
@@ -40,6 +41,10 @@ export function Topbar({ onSearch }: { onSearch: () => void }) {
         <button onClick={() => window.dispatchEvent(new Event("vi:tour"))} aria-label="Uitleg en rondleiding" title="Uitleg en rondleiding"
           className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-white text-ink-muted shadow-soft ring-1 ring-line hover:text-ink">
           <HelpCircle className="h-[18px] w-[18px]" />
+        </button>
+        <button onClick={toggleBig} aria-pressed={big} aria-label={big ? "Normale tekst" : "Grotere tekst"} title={big ? "Normale tekst" : "Grotere tekst"}
+          className={`flex h-10 w-10 items-center justify-center rounded-[12px] shadow-soft ring-1 ring-line hover:text-ink ${big ? "bg-ink text-white" : "bg-white text-ink-muted"}`}>
+          <span className="text-[15px] font-extrabold leading-none">Aa</span>
         </button>
         <button onClick={toggleTheme} aria-label={theme === "donker" ? "Lichte modus" : "Donkere modus"} title={theme === "donker" ? "Lichte modus" : "Donkere modus"}
           className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-white text-ink-muted shadow-soft ring-1 ring-line hover:text-ink">

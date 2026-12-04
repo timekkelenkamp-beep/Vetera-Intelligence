@@ -458,3 +458,19 @@ Instellingen.
 - **Rode draad** zonder dubbele ‘Nu’: alleen de top 3, het bezwaar om vóór te zijn en de signalen.
 - **Laden en leeg**: rustige grijze balken tijdens het laden en een korte grijze uitleg als er niets is. De volgende vraag of zin
   schuift zacht in; dat staat uit bij ‘minder beweging’ in het systeem.
+
+## Menu, Vandaag, Ctrl+K en grotere tekst
+- **Adviseursmenu**: vier hoofdonderdelen (Gesprek, Oefenen, Concurrenten, Mijn voortgang) en daaronder klein ‘Naslag’
+  (Vergelijken, Wat ontbreekt). De quiz ‘Ken je concurrent’ zit nu als tabblad in Oefenen.
+- **Teamleider ‘Vandaag’** bovenaan de startpagina:
+  - Nakijken: het totaal en de drie grootste punten uit de werklijst.
+  - Veranderd bij concurrenten: nieuwe voorwaarden deze week en wat er veranderde.
+  - Team deze week: aantal gesprekken, hoe vaak de klant voor Vetera koos, en het vaakst gehoorde bezwaar.
+- **Gesprek starten via Ctrl+K**: typ hoe de klant begint (bijv. ‘ik heb net een Kever gekocht’) of een situatie
+  (‘overstap’, of ‘gesprek’ voor alle situaties). Het gesprek begint leeg.
+- **Grotere tekst**: knop ‘Aa’ in de bovenbalk (per browser onthouden).
+- **Vaste kleuren** (zie ‘Overzichtelijker en vaste kleuren’) ook op de startpagina, de spiekbrief en Marktinzicht:
+  groen = Vetera ruimer, rood = elders ruimer, blauw = anders geregeld, grijs = onbekend, paars = wat de klant zegt.
+- **Opruimen klantoffertes**: premies die adviseurs vroeger uit klantoffertes vastlegden, worden bij de eerste start na deze
+  update eenmalig verwijderd. Vooraf maakt de server een back-up (`vetera_voor_opruimen_…zip`, zichtbaar bij Back-ups) en
+  elke verwijderde rij wordt gelogd. Premies uit het Premielab en uit Excel-imports blijven staan.

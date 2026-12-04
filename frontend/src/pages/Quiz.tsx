@@ -12,7 +12,7 @@ const NAME_KEY = "vi-quiz-name";
 const VEHICLE_OPTIONS = ["auto", "motor", "bromfiets"].map((v) => ({ value: v, label: <><VehicleIcon kind={v} className="h-4 w-4" />{VEHICLE_LABEL[v]}</> }));
 
 /** Ken je concurrent: korte quiz uit de vastgelegde voorwaarden, met scorebord voor de teamleider. */
-export default function Quiz() {
+export default function Quiz({ embedded }: { embedded?: boolean } = {}) {
   const qc = useQueryClient();
   const [vehicle, setVehicle] = React.useState("auto");
   const [round, setRound] = React.useState(0);
@@ -42,8 +42,8 @@ export default function Quiz() {
   };
 
   return (
-    <div className="mx-auto max-w-[760px]">
-      <PageHeader module="quiz" title="Ken je concurrent" subtitle="Acht vragen uit de vastgelegde voorwaarden. Na elke vraag zie je de passage uit het document." />
+    <div className={embedded ? "" : "mx-auto max-w-[760px]"}>
+      {!embedded && <PageHeader module="quiz" title="Ken je concurrent" subtitle="Acht vragen uit de vastgelegde voorwaarden. Na elke vraag zie je de passage uit het document." />}
       <div className="mb-5"><Segmented value={vehicle} onChange={setVehicle} options={VEHICLE_OPTIONS} /></div>
       {!qs.length ? <Card><EmptyState title="Nog te weinig gegevens" description="Er zijn meer vastgelegde kenmerken nodig om vragen te maken." /></Card> : done ? (
         <Card className="p-8 text-center">

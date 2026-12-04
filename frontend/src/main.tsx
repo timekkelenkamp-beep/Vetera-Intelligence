@@ -7,9 +7,10 @@ import App from "./App";
 import { TooltipProvider } from "./components/ui/primitives";
 import { SourceViewerProvider } from "./components/SourceViewer";
 import "./index.css";
-import { applyTheme } from "./lib/theme";
+import { applyTextSize, applyTheme } from "./lib/theme";
 
 applyTheme();
+applyTextSize();
 
 const qc = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 5_000 } } });
 

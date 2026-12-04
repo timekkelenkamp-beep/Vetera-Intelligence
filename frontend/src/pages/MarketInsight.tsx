@@ -75,7 +75,7 @@ function Personas({ vehicle }: { vehicle: string }) {
                 <span className="flex items-center gap-2 truncate font-semibold"><ProviderLogo name={r.name} logoUrl={r.logo} size={22} id={r.provider_id} />{r.name}</span>
                 <div className="relative h-3">
                   <div className="absolute left-1/2 top-0 h-3 w-px bg-line-strong" />
-                  {r.net !== 0 && <div className="absolute top-0 h-3 rounded-full" style={r.net > 0 ? { left: "50%", width: `${(r.net / max) * 50}%`, background: "#00a383" } : { right: "50%", width: `${(-r.net / max) * 50}%`, background: "#e8544e" }} />}
+                  {r.net !== 0 && <div className="absolute top-0 h-3 rounded-full" style={r.net > 0 ? { left: "50%", width: `${(r.net / max) * 50}%`, background: "#00775f" } : { right: "50%", width: `${(-r.net / max) * 50}%`, background: "#c0332b" }} />}
                 </div>
                 <span className={cn("text-right tabular font-semibold", r.net > 0 ? "text-[#00775f]" : r.net < 0 ? "text-[#c0332b]" : "text-ink-muted")}>
                   {r.net > 0 ? `Vetera +${r.net}` : r.net < 0 ? `${r.name.split(" ")[0]} +${-r.net}` : "gelijk"}
@@ -95,7 +95,7 @@ const POS: Record<string, { label: string; color: string; bg: string; icon: any 
   boven: { label: "boven de markt", color: "#00775f", bg: "#e3f7f1", icon: ArrowUp },
   op: { label: "marktstandaard", color: "#6f6c88", bg: "#f3f2f9", icon: Minus },
   onder: { label: "onder de markt", color: "#c0332b", bg: "#ffeceb", icon: ArrowDown },
-  onbekend: { label: "Vetera onbekend", color: "#9a6300", bg: "#fff1d9", icon: HelpCircle },
+  onbekend: { label: "Vetera onbekend", color: "#6f6c88", bg: "#f3f2f9", icon: HelpCircle },
   te_weinig: { label: "te weinig gegevens", color: "#8f8ca6", bg: "#f3f2f9", icon: HelpCircle },
 };
 
@@ -283,7 +283,7 @@ function ObjectionBoard() {
               <div className="text-[12.5px] text-ink-muted tabular">{o.used}× gebruikt · {o.kept} behouden · {o.lost} verloren</div>
               <div className="w-[140px]">
                 {o.rate == null ? <span className="text-[12px] text-ink-faint">nog geen afloop</span> : (
-                  <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded-full bg-surface"><div className="h-2 rounded-full bg-[#00a383]" style={{ width: `${o.rate}%` }} /></div><b className="text-[12.5px] tabular">{o.rate}%</b></div>
+                  <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded-full bg-surface"><div className="h-2 rounded-full bg-[#00775f]" style={{ width: `${o.rate}%` }} /></div><b className="text-[12.5px] tabular">{o.rate}%</b></div>
                 )}
               </div>
               <button onClick={() => setDraft(draft?.key === o.key ? null : { key: o.key, text: "", situation: "" })} className="text-[12.5px] font-semibold text-accent hover:underline">Antwoord vastzetten</button>
@@ -325,7 +325,7 @@ function SituationStats() {
             <li key={r.key} className="grid grid-cols-[1fr_120px] items-center gap-3 text-[13px]">
               <div className="min-w-0"><div className="truncate font-semibold">{r.label}</div><div className="text-[12px] text-ink-muted">{r.used}× · {r.kept} gekozen · {r.lost} elders{r.top_objection ? ` · vaakst: ${r.top_objection.toLowerCase()}` : ""}</div></div>
               {r.rate == null ? <span className="text-right text-[12px] text-ink-faint">nog geen afloop</span> : (
-                <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded-full bg-surface"><div className="h-2 rounded-full bg-[#00a383]" style={{ width: `${r.rate}%` }} /></div><b className="text-[12.5px] tabular">{r.rate}%</b></div>
+                <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded-full bg-surface"><div className="h-2 rounded-full bg-[#00775f]" style={{ width: `${r.rate}%` }} /></div><b className="text-[12.5px] tabular">{r.rate}%</b></div>
               )}
             </li>
           ))}

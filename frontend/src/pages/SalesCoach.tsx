@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ProviderLogo, SourceRef } from "@/components/common";
 import { useMyName } from "@/lib/role";
+import { COL, LEGEND } from "@/lib/colors";
 import { TalkCard } from "./Home";
 import { VehicleIcon, VEHICLE_LABEL } from "@/components/VehicleIcon";
 import { useAiAction } from "@/components/AiAction";
@@ -19,13 +20,6 @@ const PHASES = [
   { key: "vergelijken", label: "Vergelijken", icon: Scale },
   { key: "bezwaren", label: "Bezwaren", icon: ShieldCheck },
   { key: "afsluiten", label: "Afsluiten", icon: Flag },
-];
-/** Vaste kleurbetekenis in de hele coach (legenda onder ‘?’). Geen andere kleuren gebruiken. */
-const COL = { vetera: "#00775f", elders: "#c0332b", anders: "#2a78d6", neutraal: "#6f6c88", klant: "#7b5cf0" };
-const LEGEND: [string, string, string][] = [
-  [COL.vetera, "Groen", "Vetera is ruimer"], [COL.elders, "Rood", "Elders is ruimer (eerlijk benoemen)"],
-  [COL.anders, "Blauw", "Anders geregeld"], [COL.neutraal, "Grijs", "Gelijk of nog onbekend (onbekend ≠ niet verzekerd)"],
-  [COL.klant, "Paars", "Wat de klant zegt of belangrijk vindt"],
 ];
 const VERDICT: Record<string, { label: string; color: string }> = {
   vetera: { label: "Vetera ruimer", color: COL.vetera }, concurrent: { label: "elders ruimer", color: COL.elders },
@@ -114,6 +108,13 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   const step = disc.data && meta.data ? nextStep({ data: disc.data, meta: meta.data, answers, top, asked, said, skipped, prevents: derived.prevents, trialClose: plan.data?.trial_close, summary }) : null;
 
   const clearConv = () => { setAnswers({}); setAsked([]); setFlags([]); setUsed([]); setSaid([]); setSkipped([]); setVisited([]); setObjKey(null); try { sessionStorage.removeItem(CONV_KEY); } catch { /* */ } };
+  // Nieuw gesprek van buitenaf (Ctrl+K): alles leeg, de situatie blijft.
+  React.useEffect(() => {
+    if (!params.get("nieuw")) return;
+    clearConv();
+    const p = new URLSearchParams(params); p.delete("nieuw"); p.set("fase", "opening");
+    setParams(p, { replace: true });
+  }, [params]); // eslint-disable-line
   const openObjection = (k: string) => { setObjKey(k); setUsed((u) => (u.includes(k) ? u : [...u, k])); set({ fase: "bezwaren" }); };
   const start = (s: string, extra: Record<string, string | null> = {}) => { clearConv(); set({ s, fase: "opening", ...extra }); };
   const reset = () => { clearConv(); setParams(new URLSearchParams(vehicle !== "auto" ? { v: vehicle } : {}), { replace: true }); };

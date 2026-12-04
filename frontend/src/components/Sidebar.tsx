@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { ChevronDown, LogOut } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { AI_ONLY, MODULES, NAV_ADVISOR, NAV_MAIN, NAV_MORE, tileStyle, type ModuleKey } from "@/lib/modules";
+import { AI_ONLY, MODULES, NAV_ADVISOR, NAV_ADVISOR_REF, NAV_MAIN, NAV_MORE, tileStyle, type ModuleKey } from "@/lib/modules";
 import { useRole } from "@/lib/role";
 
 function Item({ k, count, label }: { k: ModuleKey; count?: number; label?: string }) {
@@ -50,7 +50,11 @@ export function Sidebar({ cloud }: { cloud?: boolean }) {
         </div>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3">
-        {advisor ? NAV_ADVISOR.map((k) => <Item key={k} k={k} label={k === "overzicht" ? "Gesprek" : undefined} />) : <>
+        {advisor ? <>
+          {NAV_ADVISOR.map((k) => <Item key={k} k={k} label={k === "overzicht" ? "Gesprek" : undefined} />)}
+          <div className="px-2.5 pb-1 pt-5 text-[11.5px] font-bold uppercase tracking-wide text-ink-faint">Naslag</div>
+          {NAV_ADVISOR_REF.map((k) => <Item key={k} k={k} />)}
+        </> : <>
         {NAV_MAIN.map((k) => <Item key={k} k={k} count={k === "werklijst" ? work.data?.items?.filter((i: any) => i.key !== "beoordelen").reduce((a: number, i: any) => a + i.count, 0) : undefined} />)}
         <button onClick={() => setMore((v) => !v)} className="mt-2 flex w-full items-center gap-3 rounded-[12px] px-2.5 py-[8px] text-left text-[14px] font-medium text-ink-soft hover:bg-surface hover:text-ink" aria-expanded={more}>
           <span className="flex h-[26px] w-[26px] items-center justify-center rounded-[8px] bg-surface-sunken text-ink-muted"><ChevronDown className={cn("h-4 w-4 transition-transform", more && "rotate-180")} /></span>

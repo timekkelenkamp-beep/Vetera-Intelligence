@@ -95,7 +95,12 @@ test("snelzoeken met Ctrl+K en adviestool", async ({ page }) => {
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Zoeken").fill("E2E Test");
   await expect(dialog.getByText("E2E Testverzekeraar").first()).toBeVisible();
-  await page.keyboard.press("Escape");
+  await dialog.getByLabel("Zoeken").fill("ik heb net een Kever gekocht");                     // gesprek starten via Ctrl+K
+  await dialog.getByText(/Gesprek starten: Net gekocht/).first().click();
+  await expect(page.getByRole("heading", { name: "Nieuw voertuig" })).toBeVisible();
+  await page.getByRole("button", { name: "Grotere tekst" }).click();                         // grotere tekst
+  await expect(page.locator("html")).toHaveClass(/tekst-groot/);
+  await page.getByRole("button", { name: "Normale tekst" }).click();
   await page.goto("/advies");
   await expect(page.getByRole("heading", { name: "Adviestool" })).toBeVisible();
   await page.getByRole("button", { name: "Rally's en evenementen" }).click();
@@ -230,14 +235,19 @@ test("adviseur ziet geen AI en kan niets versturen; teamleider wel", async ({ pa
   await expect(page.getByRole("link", { name: /Onderzoek \(AI\)/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Opvolgen" })).toHaveCount(0);                // geen klantgegevens in de tool
   await expect(page.getByRole("link", { name: "Oefenen" })).toBeVisible();
+  await expect(page.getByText("Naslag")).toBeVisible();                                      // 4 hoofditems + naslag
+  await expect(page.getByRole("link", { name: "Quiz" })).toHaveCount(0);
   await page.goto("/concurrenten");
   await expect(page.getByRole("button", { name: "Ontdekken met AI" })).toHaveCount(0);
   await page.goto("/oefenen");
   await expect(page.getByRole("tab", { name: "Rollenspel (AI)" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Ken je concurrent" })).toBeVisible();          // quiz zit in Oefenen
   expect(aiCalls).toEqual([]);
   await page.evaluate(() => localStorage.setItem("vi-role", "teamleider"));
   await page.goto("/oefenen?tab=rollenspel");
   await expect(page.getByRole("button", { name: /Start oefengesprek/ })).toBeDisabled();   // geen sleutel in test
+  await page.goto("/");
+  await expect(page.getByText("Vandaag in het kort")).toBeVisible();                         // teamleider-start
 });
 
 test("rondleiding bij eerste gebruik, voornaam en uitleg-knop", async ({ browser }) => {

@@ -39,7 +39,9 @@ export function tileStyle(color: string) {
 export const AI_ONLY: ModuleKey[] = ["onderzoek"];
 
 /** Menu van de adviseur: kort, zonder 'Meer'. Overzicht ís de gesprekscoach. */
-export const NAV_ADVISOR: ModuleKey[] = ["overzicht", "voorwaarden", "concurrenten", "oefenen", "quiz", "ontbreekt", "voortgang"];
+export const NAV_ADVISOR: ModuleKey[] = ["overzicht", "oefenen", "concurrenten", "voortgang"];
+/** Naslag voor de adviseur: klein onder het menu (de quiz zit in Oefenen). */
+export const NAV_ADVISOR_REF: ModuleKey[] = ["voorwaarden", "ontbreekt"];
 
 /** Korte uitleg per scherm (het ‘?’ naast de titel). */
 export const MODULE_HELP: Partial<Record<ModuleKey, string>> = {

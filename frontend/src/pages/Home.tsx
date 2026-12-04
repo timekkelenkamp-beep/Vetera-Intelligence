@@ -7,9 +7,9 @@ import { ThumbsUp, ThumbsDown, ArrowLeftRight, MessageCircleQuestion, Megaphone,
 import { api } from "@/lib/api";
 import { cn, relative } from "@/lib/utils";
 import { COVERAGE_LEVELS } from "@/lib/labels";
-import { useRole } from "@/lib/role";
+import { useMyName, useRole } from "@/lib/role";
+import { COL } from "@/lib/colors";
 import SalesCoach from "./SalesCoach";
-import { WorklistItems } from "./Worklist";
 import { VehicleIcon, VEHICLE_LABEL } from "@/components/VehicleIcon";
 import { ProviderLogo, SourceRef } from "@/components/common";
 import { FitCheck } from "@/components/FitCheck";
@@ -145,7 +145,7 @@ function Point({ item, tone, other, pid }: { item: any; tone: "good" | "bad" | "
       toast.success("Gemeld bij de teamleider");
     } catch (e: any) { toast.error(e.message); }
   };
-  const color = tone === "good" ? "#00866f" : tone === "bad" ? "#d9443c" : "#2a78d6";
+  const color = tone === "good" ? COL.vetera : tone === "bad" ? COL.elders : COL.anders;
   return (
     <li className="rounded-[14px] bg-white ring-1 ring-line">
       <button onClick={() => setOpen((v) => !v)} className="w-full px-4 py-3 text-left">
@@ -189,7 +189,7 @@ function WeightDots({ w }: { w: number }) {
 
 function Reliability({ r }: { r: any }) {
   if (!r) return null;
-  const tone = r.level === "goed" ? "#00a383" : r.level === "matig" ? "#e0a800" : "#e8544e";
+  const tone = r.level === "goed" ? "#00775f" : r.level === "matig" ? "#e0a800" : "#c0332b";
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-6 py-2.5 text-[12px] text-ink-muted">
       <span className="font-semibold text-ink-soft">Betrouwbaarheid</span>
@@ -267,8 +267,8 @@ export function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer",
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Column title="Vetera is beter" icon={<ThumbsUp className="h-4 w-4" />} items={data.vetera_better} tone="good" other={name} pid={pid} accent="#00a383" empty="Nog geen aantoonbaar voordeel vastgesteld." />
-        <Column title={`${name} is beter`} icon={<ThumbsDown className="h-4 w-4" />} items={data.competitor_better} tone="bad" other={name} pid={pid} accent="#e8544e" empty="Nog geen aantoonbaar nadeel vastgesteld." />
+        <Column title="Vetera is beter" icon={<ThumbsUp className="h-4 w-4" />} items={data.vetera_better} tone="good" other={name} pid={pid} accent="#00775f" empty="Nog geen aantoonbaar voordeel vastgesteld." />
+        <Column title={`${name} is beter`} icon={<ThumbsDown className="h-4 w-4" />} items={data.competitor_better} tone="bad" other={name} pid={pid} accent="#c0332b" empty="Nog geen aantoonbaar nadeel vastgesteld." />
         <Column title="Anders geregeld" icon={<ArrowLeftRight className="h-4 w-4" />} items={data.different} tone="diff" other={name} pid={pid} accent="#2a78d6" empty="Geen afwijkingen gevonden." />
       </div>
 
@@ -288,12 +288,12 @@ export function TalkCard({ pid, level, vehicle, onVehicle, segment = "oldtimer",
           ) : <p className="text-[13px] text-ink-muted">Nog geen bezwaren af te leiden; er zijn geen punten waar {name} aantoonbaar beter is.</p>}
         </Card>
         <Card className="p-5">
-          <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Megaphone className="h-5 w-5 text-[#f2994a]" /> Klant noemde {name}</div>
+          <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Megaphone className="h-5 w-5 text-[#7b5cf0]" /> Klant noemde {name}</div>
           <p className="mb-3 text-[12.5px] text-ink-muted">Leg met één klik vast waarom. De teamleider ziet zo welke concurrenten vaak langskomen. Er worden geen klantgegevens opgeslagen.</p>
           <div className="flex flex-wrap gap-2">
             {[["prijs", "Om de prijs"], ["dekking", "Om de dekking"], ["voorwaarden", "Km / leeftijd / gebruik"], ["service", "Service / bekendheid"], ["overig", "Anders"]].map(([k, l]) => (
               <button key={k} onClick={() => log(k)} className={cn("flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold ring-1 transition-colors",
-                logged === k ? "bg-[#f2994a] text-white ring-[#f2994a]" : "bg-white text-ink-soft ring-line hover:bg-[#fff4ea]")}>
+                logged === k ? "bg-[#7b5cf0] text-white ring-[#7b5cf0]" : "bg-white text-ink-soft ring-line hover:bg-surface")}>
                 {logged === k && <CheckCircle2 className="h-3.5 w-3.5" />}{l}
               </button>
             ))}
@@ -344,8 +344,8 @@ function WhatWorksCard() {
             <li key={r.key} className="grid grid-cols-[150px_1fr_90px] items-center gap-3 text-[13px]">
               <span className="truncate font-semibold">{r.label}</span>
               <div className="flex h-3 overflow-hidden rounded-full bg-surface">
-                <div className="bg-[#00a383]" style={{ width: `${r.rate}%` }} />
-                <div className="bg-[#e8544e]/70" style={{ width: `${100 - r.rate}%` }} />
+                <div className="bg-[#00775f]" style={{ width: `${r.rate}%` }} />
+                <div className="bg-[#c0332b]/70" style={{ width: `${100 - r.rate}%` }} />
               </div>
               <span className="text-right tabular"><b>{r.rate}%</b> <span className="text-ink-muted">behouden · {r.total}×</span></span>
             </li>
@@ -366,7 +366,7 @@ function HuntBoard() {
         <ol className="mt-2 divide-y divide-line">
           {data.map((r, k) => (
             <li key={r.name} className="flex items-center gap-3 py-2 text-[13.5px]">
-              <span className={cn("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-bold", k === 0 ? "bg-[#00a383] text-white" : "bg-surface text-ink-muted")}>{k + 1}</span>
+              <span className={cn("flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-bold", k === 0 ? "bg-[#00775f] text-white" : "bg-surface text-ink-muted")}>{k + 1}</span>
               <span className="flex-1 font-semibold">{r.name}</span>
               <span className="text-[12px] text-ink-muted">{r.approved} goedgekeurd{r.pending ? ` · ${r.pending} wacht` : ""}</span>
               <span className="w-14 text-right font-extrabold tabular">{r.points} pt</span>
@@ -425,8 +425,8 @@ function ChangesCard() {
   if (!items.length) return null;
   const done = async (id: number) => { await api.patch(`/notifications/${id}`, { status: "gearchiveerd" }); qc.invalidateQueries({ queryKey: ["changes"] }); };
   return (
-    <Card className="p-5 ring-2 ring-[#e8544e]/40">
-      <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Bell className="h-5 w-5 text-[#e8544e]" /> Mogelijk gewijzigde voorwaarden</div>
+    <Card className="p-5 ring-2 ring-[#c0332b]/40">
+      <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><Bell className="h-5 w-5 text-[#c0332b]" /> Mogelijk gewijzigde voorwaarden</div>
       <p className="mb-3 text-[12.5px] text-ink-muted">Bij een nieuwe documentversie staat de passage niet meer letterlijk in de tekst. Controleer of de regel is aangepast; de vastgelegde waarde blijft staan tot iemand hem wijzigt.</p>
       <ul className="divide-y divide-line">
         {items.map((n) => (
@@ -450,14 +450,14 @@ function ArgumentsCard({ vehicle, level }: { vehicle: string; level: string }) {
   return (
     <Card className="p-5" id="verkoopargumenten">
       <div className="mb-1 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-[15px] font-extrabold"><Megaphone className="h-5 w-5 text-[#00a383]" /> Verkoopargumenten</div>
+        <div className="flex items-center gap-2 text-[15px] font-extrabold"><Megaphone className="h-5 w-5 text-[#00775f]" /> Verkoopargumenten</div>
         <Button size="sm" variant="outline" onClick={() => copy(data.map((a) => `• ${a.sentence}`).join("\n"))}>Alles kopiëren</Button>
       </div>
       <p className="mb-3 text-[12.5px] text-ink-muted">Waar Vetera aantoonbaar ruimer is, klaar voor website, folder of training.</p>
       <ul className="space-y-2">
         {data.slice(0, 6).map((a) => (
           <li key={a.key} className="flex items-start gap-3 rounded-[14px] bg-[#f0fbf8] px-4 py-3">
-            <span className="mt-0.5 rounded-full bg-[#00a383] px-2 text-[11px] font-bold leading-[18px] text-white tabular">{a.count}/{a.total}</span>
+            <span className="mt-0.5 rounded-full bg-[#00775f] px-2 text-[11px] font-bold leading-[18px] text-white tabular">{a.count}/{a.total}</span>
             <span className="flex-1 text-[13.5px] leading-relaxed">{a.sentence}</span>
             <button onClick={() => copy(a.sentence)} className="text-[12px] font-semibold text-[#00775f] hover:underline">Kopieer</button>
           </li>
@@ -497,8 +497,8 @@ function InsightLinks() {
   const nav = useNavigate();
   const L = [
     { to: "/marktinzicht?tab=klanttypes", title: "Per klanttype", text: "Toerrijder, rally, verzamelaar …", color: "#2a78d6" },
-    { to: "/marktinzicht?tab=standaard", title: "Marktstandaard", text: "Boven, op of onder de markt", color: "#00a383" },
-    { to: "/marktinzicht?tab=verlies", title: "Waarom verliezen we", text: "Verloren gesprekken naast de voorwaarden", color: "#e8544e" },
+    { to: "/marktinzicht?tab=standaard", title: "Marktstandaard", text: "Boven, op of onder de markt", color: "#00775f" },
+    { to: "/marktinzicht?tab=verlies", title: "Waarom verliezen we", text: "Verloren gesprekken naast de voorwaarden", color: "#c0332b" },
     { to: "/prijscheck", title: "Prijscheck", text: "Halfjaarlijks premies naast dekking", color: "#f2994a" },
   ];
   return (
@@ -530,6 +530,7 @@ function TeamleadHome() {
   const maxBar = Math.max(1, ...data.providers.map((p: any) => Math.max(p.better, p.worse)));
   return (
     <div className="space-y-6">
+      <TodayCard />
       {q.findings === 0 && <NotYetCompared />}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -557,15 +558,10 @@ function TeamleadHome() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile color="#00a383" label="Concurrenten vergeleken" value={data.providers.length} />
-        <Tile color="#e8544e" label="Punten waar we verliezen" value={data.losing.reduce((a: number, x: any) => a + x.count, 0)} />
-        <Tile color="#f2994a" label={`Genoemd in gesprekken (${days} d)`} value={data.mentions_total} />
+        <Tile color="#00775f" label="Concurrenten vergeleken" value={data.providers.length} />
+        <Tile color="#c0332b" label="Punten waar we verliezen" value={data.losing.reduce((a: number, x: any) => a + x.count, 0)} />
+        <Tile color={COL.klant} label={`Genoemd in gesprekken (${days} d)`} value={data.mentions_total} />
         <Tile color="#7b5cf0" label="Door mens gecontroleerd" value={`${pct}%`} hint={`${q.reviewed} van ${q.findings} bevindingen`} />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <WorkCard />
-        <WeekCard />
       </div>
 
       <InsightLinks />
@@ -585,8 +581,8 @@ function TeamleadHome() {
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <RankCard title="Waar verliezen we" icon={<TrendingDown className="h-5 w-5 text-[#e8544e]" />} items={data.losing} color="#e8544e" total={data.providers.length} empty="Nog geen punten gevonden waar concurrenten aantoonbaar ruimer zijn." />
-        <RankCard title="Waar winnen we" icon={<TrendingUp className="h-5 w-5 text-[#00a383]" />} items={data.winning} color="#00a383" total={data.providers.length} empty="Nog geen punten gevonden waar Vetera aantoonbaar ruimer is." />
+        <RankCard title="Waar verliezen we" icon={<TrendingDown className="h-5 w-5 text-[#c0332b]" />} items={data.losing} color="#c0332b" total={data.providers.length} empty="Nog geen punten gevonden waar concurrenten aantoonbaar ruimer zijn." />
+        <RankCard title="Waar winnen we" icon={<TrendingUp className="h-5 w-5 text-[#00775f]" />} items={data.winning} color="#00775f" total={data.providers.length} empty="Nog geen punten gevonden waar Vetera aantoonbaar ruimer is." />
       </div>
 
       <ChangesCard />
@@ -600,7 +596,7 @@ function TeamleadHome() {
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
           <div className="text-[15px] font-extrabold">Per concurrent</div>
-          <div className="flex gap-4 text-[11.5px] text-ink-muted"><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#00a383]" />Vetera beter</span><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#e8544e]" />concurrent beter</span></div>
+          <div className="flex gap-4 text-[11.5px] text-ink-muted"><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#00775f]" />Vetera beter</span><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#c0332b]" />concurrent beter</span></div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-[13.5px]">
@@ -614,8 +610,8 @@ function TeamleadHome() {
                     <div><div className="flex items-center gap-1.5 font-semibold">{p.name}{p.market !== "NL" && <span className="rounded bg-surface px-1 text-[10.5px] font-bold text-ink-muted">{p.market}</span>}</div><div className="text-[11.5px] text-ink-muted">{p.product}</div></div></div></td>
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-1.5">
-                      <div className="flex w-[110px] justify-end"><div className="h-3 rounded-l-md bg-[#00a383]" style={{ width: `${(p.better / maxBar) * 100}%` }} /></div>
-                      <div className="flex w-[110px]"><div className="h-3 rounded-r-md bg-[#e8544e]" style={{ width: `${(p.worse / maxBar) * 100}%` }} /></div>
+                      <div className="flex w-[110px] justify-end"><div className="h-3 rounded-l-md bg-[#00775f]" style={{ width: `${(p.better / maxBar) * 100}%` }} /></div>
+                      <div className="flex w-[110px]"><div className="h-3 rounded-r-md bg-[#c0332b]" style={{ width: `${(p.worse / maxBar) * 100}%` }} /></div>
                       <span className="ml-1 text-[12px] tabular text-ink-muted">{p.better} / {p.worse}</span>
                     </div>
                   </td>
@@ -638,7 +634,7 @@ function TeamleadHome() {
           {data.reasons.length ? data.reasons.map((r: any) => (
             <div key={r.reason} className="mb-2 flex items-center gap-3 text-[13px]">
               <span className="w-[200px] truncate">{r.reason}</span>
-              <div className="h-2.5 flex-1 rounded-full bg-surface"><div className="h-2.5 rounded-full bg-[#f2994a]" style={{ width: `${(r.count / Math.max(...data.reasons.map((x: any) => x.count))) * 100}%` }} /></div>
+              <div className="h-2.5 flex-1 rounded-full bg-surface"><div className="h-2.5 rounded-full bg-[#7b5cf0]" style={{ width: `${(r.count / Math.max(...data.reasons.map((x: any) => x.count))) * 100}%` }} /></div>
               <span className="w-8 text-right font-semibold tabular">{r.count}</span>
             </div>
           )) : <p className="text-[13px] text-ink-muted">Nog niets vastgelegd. Adviseurs kunnen op hun gesprekskaart met één klik aangeven dat een klant een concurrent noemde.</p>}
@@ -670,7 +666,7 @@ function TeamleadHome() {
 
 const SEG_NAME: Record<string, string> = { oldtimer: "oldtimer", youngtimer: "youngtimer", sportauto: "sportauto" };
 
-const ACTION_BG: Record<string, string> = Object.fromEntries(Object.entries({ product: "#e8544e", training: "#f2994a", verkoop: "#00a383", kwaliteit: "#7b5cf0", premie: "#2a78d6" }).map(([k, c]) => [k, `color-mix(in srgb, ${c} 11%, var(--mix-base))`]));
+const ACTION_BG: Record<string, string> = Object.fromEntries(Object.entries({ product: "#c0332b", training: "#f2994a", verkoop: "#00775f", kwaliteit: "#7b5cf0", premie: "#2a78d6" }).map(([k, c]) => [k, `color-mix(in srgb, ${c} 11%, var(--mix-base))`]));
 
 function Tile({ color, label, value, hint }: { color: string; label: string; value: React.ReactNode; hint?: string }) {
   return (
@@ -701,38 +697,57 @@ function RankCard({ title, icon, items, color, total, empty }: { title: string; 
   );
 }
 
-function WorkCard() {
-  const { data } = useQuery({ queryKey: ["worklist"], queryFn: () => api.get("/insights/worklist") });
+/** Teamleider ‘Vandaag’: wat moet ik nakijken, wat veranderde er bij concurrenten, hoe ging het team deze week. */
+function TodayCard() {
+  const [me] = useMyName();
+  const work = useQuery({ queryKey: ["worklist"], queryFn: () => api.get("/insights/worklist") });
+  const week = useQuery({ queryKey: ["weekly"], queryFn: () => api.get("/insights/weekly") });
+  const h = new Date().getHours();
+  const hello = h < 12 ? "Goedemorgen" : h < 18 ? "Goedemiddag" : "Goedenavond";
+  const items = (work.data?.items || []).filter((i: any) => i.count > 0);
+  const todo = items.reduce((a: number, i: any) => a + i.count, 0);
+  const w = week.data;
+  const n = w ? w.kept + w.lost : 0;
+  const col = "rounded-[14px] bg-surface/60 p-4";
+  const head = "mb-2 flex items-center justify-between text-[12px] font-bold uppercase tracking-wide text-ink-faint";
   return (
     <Card className="p-5">
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-[15px] font-extrabold"><ClipboardList className="h-5 w-5 text-[#e8544e]" /> Wat moet er nog gebeuren?</div>
-        <Link to="/werklijst" className="text-[12.5px] font-semibold text-accent hover:underline">Alles</Link>
+      <div className="mb-4 flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-[22px] font-extrabold tracking-tight">{hello}{me ? `, ${me}` : ""}</h2>
+        <span className="text-[13.5px] text-ink-muted">Vandaag in het kort</span>
       </div>
-      {!data ? <Loading /> : data.items.length ? <WorklistItems data={data} compact /> : <p className="text-[13px] text-ink-muted">Alles bijgewerkt.</p>}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className={col}>
+          <div className={head}><span className="flex items-center gap-1.5"><ClipboardList className="h-3.5 w-3.5" /> Nakijken</span><Link to="/werklijst" className="normal-case tracking-normal text-accent hover:underline">Werklijst</Link></div>
+          {!work.data ? <Loading /> : !todo ? <p className="text-[13.5px] text-ink-muted">Alles bijgewerkt.</p> : (
+            <>
+              <div className="text-[28px] font-extrabold leading-none tabular">{todo}</div>
+              <ul className="mt-2 space-y-1 text-[13.5px]">{items.slice(0, 3).map((i: any) => <li key={i.key}><Link to={i.link} className="hover:underline"><b className="tabular">{i.count}</b> {i.label}</Link></li>)}</ul>
+            </>
+          )}
+        </div>
+        <div className={col}>
+          <div className={head}><span className="flex items-center gap-1.5"><Bell className="h-3.5 w-3.5" /> Veranderd bij concurrenten</span><Link to="/marktmonitor" className="normal-case tracking-normal text-accent hover:underline">Marktmonitor</Link></div>
+          {!w ? <Loading /> : !w.changes.length ? <p className="text-[13.5px] text-ink-muted">Geen nieuwe voorwaarden deze week.</p> : (
+            <>
+              <div className="text-[28px] font-extrabold leading-none tabular">{w.changes.length}</div>
+              <p className="mt-2 text-[13.5px]">{w.changes.map((c: any) => c.name).join(", ")}</p>
+              {w.changed_features.length > 0 && <p className="mt-1 text-[12px] text-ink-muted">Wat veranderde: {w.changed_features.map((f: any) => f.feature).join(", ")}</p>}
+            </>
+          )}
+        </div>
+        <div className={col}>
+          <div className={head}><span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" /> Team deze week</span><Link to="/marktinzicht?tab=bezwaren" className="normal-case tracking-normal text-accent hover:underline">Bezwaren</Link></div>
+          {!w ? <Loading /> : !w.conversations ? <p className="text-[13.5px] text-ink-muted">Nog geen gesprekken vastgelegd.</p> : (
+            <>
+              <div className="flex items-baseline gap-2"><span className="text-[28px] font-extrabold leading-none tabular">{w.conversations}</span><span className="text-[13.5px] text-ink-muted">gesprekken{n ? ` · ${w.kept} van ${n} kozen Vetera` : ""}</span></div>
+              {w.objections.length > 0 && <p className="mt-2 text-[13.5px]"><b>Vaakst gehoord:</b> {w.objections.map((o: any) => `${o.label} (${o.count}×)`).join(", ")}</p>}
+              {(w.proposals + w.scripts) > 0 && <p className="mt-1 text-[12px] text-ink-muted">{w.proposals + w.scripts} voorstel(len) van adviseurs</p>}
+            </>
+          )}
+        </div>
+      </div>
     </Card>
   );
 }
 
-function WeekCard() {
-  const { data } = useQuery({ queryKey: ["weekly"], queryFn: () => api.get("/insights/weekly") });
-  if (!data) return <Card className="p-5"><Loading /></Card>;
-  const n = data.kept + data.lost;
-  return (
-    <Card className="p-5">
-      <div className="mb-3 flex items-center gap-2 text-[15px] font-extrabold"><CalendarDays className="h-5 w-5 text-[#2a78d6]" /> Deze week</div>
-      <div className="mb-3 grid grid-cols-3 gap-2 text-center">
-        {[["Gesprekken", data.conversations], ["Behouden", n ? `${data.kept} / ${n}` : "–"], ["Voorstellen", data.proposals + data.scripts]].map(([l, v]) => (
-          <div key={l as string} className="rounded-[12px] bg-surface py-2"><div className="text-[20px] font-extrabold tabular">{v}</div><div className="text-[11.5px] font-semibold text-ink-muted">{l}</div></div>
-        ))}
-      </div>
-      <ul className="space-y-1.5 text-[13px]">
-        {data.objections.length > 0 && <li><b>Vaakst gehoord:</b> {data.objections.map((o: any) => `${o.label} (${o.count}×)`).join(", ")}</li>}
-        {data.changes.length > 0 && <li><b>Voorwaarden gewijzigd:</b> {data.changes.map((c: any) => c.name).join(", ")}</li>}
-        {data.changed_features.length > 0 && <li><b>Wat veranderde:</b> {data.changed_features.map((f: any) => f.feature).join(", ")}</li>}
-        {data.questions.length > 0 && <li><b>Vragen van adviseurs:</b> {data.questions.length} (zie werklijst)</li>}
-        {!data.objections.length && !data.changes.length && !data.questions.length && <li className="text-ink-muted">Rustige week: geen wijzigingen en nog geen gesprekken vastgelegd.</li>}
-      </ul>
-    </Card>
-  );
-}

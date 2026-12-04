@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useAiAction, useAiStatus } from "@/components/AiAction";
 import { useAiAllowed } from "@/lib/role";
 import { TabPanel, Tabs } from "@/components/ui/overlay";
+import Quiz from "./Quiz";
 import { Button, Card, EmptyState, Loading, Notice, PageHeader } from "@/components/ui/primitives";
 
 /** Oefenen: bezwarenquiz en ‘klant herkennen’ (zonder AI), en een rollenspel met een AI-klant in een gekozen
@@ -20,9 +21,10 @@ export default function Practice() {
   return (
     <div className="mx-auto max-w-[900px]">
       <PageHeader module="oefenen" title="Oefenen" subtitle={ai ? "Train het salesgesprek: herken de beste reactie op een bezwaar, of oefen een heel gesprek met een AI-klant." : "Train het salesgesprek: herken de beste reactie op een bezwaar."} />
-      <Tabs value={tab} onValueChange={(t) => setParams({ tab: t }, { replace: true })} tabs={[{ value: "quiz", label: "Bezwarenquiz" }, { value: "stijl", label: "Klant herkennen" }, ...(ai ? [{ value: "rollenspel", label: "Rollenspel (AI)" }] : [])]}>
+      <Tabs value={tab} onValueChange={(t) => setParams({ tab: t }, { replace: true })} tabs={[{ value: "quiz", label: "Bezwarenquiz" }, { value: "stijl", label: "Klant herkennen" }, { value: "concurrent", label: "Ken je concurrent" }, ...(ai ? [{ value: "rollenspel", label: "Rollenspel (AI)" }] : [])]}>
         <TabPanel value="quiz"><ObjectionQuiz /></TabPanel>
         <TabPanel value="stijl"><ObjectionQuiz kind="stijl" /></TabPanel>
+        <TabPanel value="concurrent"><Quiz embedded /></TabPanel>
         {ai && <TabPanel value="rollenspel"><Roleplay /></TabPanel>}
       </Tabs>
     </div>

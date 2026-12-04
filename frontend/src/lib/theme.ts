@@ -26,3 +26,22 @@ export function useTheme(): [Theme, () => void] {
   };
   return [theme, toggle];
 }
+
+/** Grotere tekst (per browser onthouden). Werkt met `zoom` op <html>, omdat de app vaste pixelmaten gebruikt. */
+const TEXT_KEY = "vi-tekst";
+function readBig(): boolean {
+  try { return localStorage.getItem(TEXT_KEY) === "groot"; } catch { return false; }
+}
+export function applyTextSize(big: boolean = readBig()) {
+  document.documentElement.classList.toggle("tekst-groot", big);
+}
+export function useTextSize(): [boolean, () => void] {
+  const [big, setBig] = React.useState<boolean>(readBig);
+  const toggle = () => {
+    const v = !big;
+    try { localStorage.setItem(TEXT_KEY, v ? "groot" : "normaal"); } catch { /* geen opslag beschikbaar */ }
+    applyTextSize(v);
+    setBig(v);
+  };
+  return [big, toggle];
+}
