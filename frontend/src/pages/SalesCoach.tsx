@@ -1,8 +1,8 @@
 import * as React from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MessageCircle, Search, ShieldCheck, Lightbulb, Scale, Flag, Copy, Sparkles, Check, AlertTriangle, Printer, ArrowRight, HelpCircle, Calculator, Smartphone, ChevronDown, Quote, FileText, Compass, Star, Target, ListChecks, Heart, RotateCcw, Hand, Pencil, SkipForward, CornerDownLeft, Info, X, MoreHorizontal } from "lucide-react";
+import { MessageCircle, Search, ShieldCheck, Lightbulb, Scale, Flag, Copy, Sparkles, Check, AlertTriangle, Printer, ArrowRight, HelpCircle, Calculator, Smartphone, ChevronDown, Quote, FileText, Compass, Star, Target, ListChecks, Heart, RotateCcw, Hand, Pencil, SkipForward, CornerDownLeft, Info, X, MoreHorizontal, ClipboardList } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { SourceRef } from "@/components/common";
@@ -174,7 +174,10 @@ export default function SalesCoach({ phone }: { embedded?: boolean; phone?: bool
     return (
       <div className={cn("mx-auto", phone ? "max-w-[520px] text-[15px]" : "max-w-[860px]")}>
         {phone ? <div className="mb-3 text-[18px] font-extrabold">Waarvoor belt de klant?</div> : (
-          <PageHeader title="Waarvoor belt de klant?" subtitle="Kies de situatie." actions={!phone && <Button variant="ghost" icon={<Smartphone className="h-4 w-4" />} onClick={() => window.open(telUrl(), "vetera-tel", "width=480,height=900")}>Telefoonstand</Button>} />
+          <PageHeader title="Waarvoor belt de klant?" subtitle="Kies de situatie." actions={!phone && <>
+            <Link to="/voorbereiden"><Button variant="secondary" icon={<ClipboardList className="h-4 w-4" />}>Vervolggesprek voorbereiden</Button></Link>
+            <Button variant="ghost" icon={<Smartphone className="h-4 w-4" />} onClick={() => window.open(telUrl(), "vetera-tel", "width=480,height=900")}>Telefoonstand</Button>
+          </>} />
         )}
         <div className="mb-4">
           <div className="mb-3">{vehicleSeg}</div>
@@ -299,7 +302,7 @@ function MoreMenu({ items }: { items: [string, React.ReactNode, () => void][] })
   );
 }
 
-const CONV_KEY = "vi-gesprek";
+export const CONV_KEY = "vi-gesprek";
 function loadConv(s: string) {
   if (!s) return null;
   try {
@@ -333,7 +336,7 @@ function HelpPanel({ phone, onClose }: { phone?: boolean; onClose: () => void })
 function Empty({ children }: { children: React.ReactNode }) {
   return <div className="flex items-start gap-2 rounded-[12px] bg-surface px-3 py-3 text-[13.5px] text-ink-muted"><Info className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" /><span>{children}</span></div>;
 }
-function Skel({ rows = 3 }: { rows?: number }) {
+export function Skel({ rows = 3 }: { rows?: number }) {
   return <div className="space-y-2.5 py-3" aria-busy="true" aria-label="Laden">{Array.from({ length: rows }).map((_, i) => <div key={i} className="h-4 animate-pulse rounded-full bg-surface" style={{ width: `${92 - i * 17}%` }} />)}</div>;
 }
 
@@ -392,11 +395,11 @@ function SayNow({ phase, plan, ctx, cname, goto }: { phase: string; plan: any; c
   );
 }
 
-const useCompare = (ctx: any, enabled = true) => useQuery({ queryKey: ["sales-compare", ctx.pid, ctx.vehicle, ctx.persona], queryFn: () => api.get(`/sales/compare/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }), enabled });
+export const useCompare = (ctx: any, enabled = true) => useQuery({ queryKey: ["sales-compare", ctx.pid, ctx.vehicle, ctx.persona], queryFn: () => api.get(`/sales/compare/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }), enabled });
 const useClosing = (ctx: any, enabled = true) => useQuery({ queryKey: ["sales-close", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip, ctx.relevant, ctx.top, ctx.situation], queryFn: () => api.get(`/sales/closing/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined, relevant: ctx.relevant || undefined, priorities: ctx.top || undefined, situation: ctx.situation || undefined }), enabled, retry: false });
 
 /** Sorteert de verschillen: top 3 van de klant eerst, dan wat de klant belangrijk vindt; wat niet telt valt weg. */
-function rankPoints(ctx: any, data: any) {
+export function rankPoints(ctx: any, data: any) {
   const skip = new Set<string>((ctx.skip || "").split(",").filter(Boolean));
   const rel = new Set<string>((ctx.relevant || "").split(",").filter(Boolean));
   const prio = new Set<string>();
@@ -689,7 +692,7 @@ function Facts({ q, onObjection }: { q: any; onObjection?: (k: string) => void }
   );
 }
 
-function Options({ q, a, onPick, numbered }: { q: any; a?: string; onPick: (v: string) => void; numbered?: boolean }) {
+export function Options({ q, a, onPick, numbered }: { q: any; a?: string; onPick: (v: string) => void; numbered?: boolean }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {q.options.map((o: any, i: number) => (
@@ -823,7 +826,7 @@ function Priorities({ meta, top, toggle, suggest, numbered }: { meta: any; top: 
   );
 }
 
-function summaryText(questions: any[], answers: Answers, prios: string[]) {
+export function summaryText(questions: any[], answers: Answers, prios: string[]) {
   const parts = questions.map((q: any) => q.options.find((o: any) => o.value === answers[q.key])?.summary).filter(Boolean) as string[];
   if (prios.length) parts.push("voor u telt vooral " + (prios.length === 1 ? prios[0] : `${prios.slice(0, -1).join(", ")} en ${prios[prios.length - 1]}`));
   if (!parts.length) return "";
@@ -1221,7 +1224,7 @@ function Objections({ ctx, selected, onSelect }: { ctx: any; selected: string | 
 }
 
 
-function ObjectionAnswer({ a, pid, situation }: { a: any; pid: number; situation?: string }) {
+export function ObjectionAnswer({ a, pid, situation }: { a: any; pid: number; situation?: string }) {
   const [asked, setAsked] = React.useState(false);
   const [prop, setProp] = React.useState<{ author: string; text: string; onlyHere: boolean } | null>(null);
   const [me] = useMyName();

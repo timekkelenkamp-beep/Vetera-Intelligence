@@ -3,13 +3,23 @@ import * as React from "react";
 export type Role = "adviseur" | "teamleider";
 const KEY = "vi-role";
 
+// De teamleiderrol geldt alleen in een tabblad waarin de teamleidercode is ingevuld (sessionStorage).
+const OK_KEY = "vi-team-ok";
 function read(): Role {
   try {
     const v = localStorage.getItem(KEY);
-    return v === "teamleider" ? "teamleider" : "adviseur";
+    return v === "teamleider" && sessionStorage.getItem(OK_KEY) === "1" ? "teamleider" : "adviseur";
   } catch {
     return "adviseur";
   }
+}
+
+/** Teamleidercode is goedgekeurd: rol open in dit tabblad; de code gaat ook mee met AI-aanroepen. */
+export function unlockTeamlead(code: string) {
+  try { sessionStorage.setItem(OK_KEY, "1"); if (code) sessionStorage.setItem("vi-ai-code", code); } catch { /* geen opslag */ }
+}
+export function teamleadUnlocked(): boolean {
+  try { return sessionStorage.getItem(OK_KEY) === "1"; } catch { return false; }
 }
 
 /** Gekozen rol (per browser onthouden). */

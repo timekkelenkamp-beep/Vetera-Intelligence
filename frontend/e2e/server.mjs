@@ -12,7 +12,7 @@ const dataDir = mkdtempSync(path.join(tmpdir(), "vetera-e2e-"));
 const child = spawn(py, ["run.py"], {
   cwd: backend,
   stdio: "inherit",
-  env: { ...process.env, VETERA_PORT: "3100", VETERA_DATA_DIR: dataDir, ANTHROPIC_API_KEY: "", VETERA_ANTHROPIC_API_KEY: "" },
+  env: { ...process.env, VETERA_PORT: "3100", VETERA_DATA_DIR: dataDir, ANTHROPIC_API_KEY: "", VETERA_ANTHROPIC_API_KEY: "", VETERA_TEAM_CODE_DEFAULT: "false" },
 });
 const stop = () => child.kill();
 process.on("SIGTERM", stop);

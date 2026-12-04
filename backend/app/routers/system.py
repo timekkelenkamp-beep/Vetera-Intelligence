@@ -7,7 +7,7 @@ import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -366,6 +366,13 @@ def delete_data(data: dict, db: Session = Depends(get_db)):
     audit(db, "data", None, "verwijderd", {"categorie": what, "aantal": n})
     db.commit()
     return {"deleted": n}
+
+
+@router.post("/settings/team-code-check")
+def team_code_check(data: dict, request: Request, db: Session = Depends(get_db)):
+    """Controleert de teamleidercode bij het openen van de teamleiderrol. Geeft de code nooit terug."""
+    from ..services import ai_guard
+    return ai_guard.check_role(db, data.get("code"), request.client.host if request.client else "")
 
 
 @router.post("/settings/ai-code")

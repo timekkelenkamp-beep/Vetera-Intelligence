@@ -69,6 +69,11 @@ de backend op http://127.0.0.1:3000.
   `COL`/`LEGEND` staan in `lib/colors.ts` (ook gebruikt door Home, Spiekbrief, MarketInsight). Adviseursmenu `NAV_ADVISOR` (4) +
   `NAV_ADVISOR_REF` (naslag); quiz als tab in Oefenen. Teamleider-start `TodayCard`. Ctrl+K start een gesprek (`/sales/signals`,
   `?nieuw=1` wist het lopende gesprek). Grotere tekst: `useTextSize` (`vi-tekst`, `html.tekst-groot` zoom).
+- Teamleidercode: `ai_guard.ensure_default_code` zet eenmalig (marker `team_code_default_v1`) een vaste code als hash
+  (`DEFAULT_CODE`; uit met `VETERA_TEAM_CODE_DEFAULT=false`, zo in tests/e2e). `/settings/team-code-check` met pauze na 5 fouten.
+  Frontend: rol teamleider alleen met sessionStorage `vi-team-ok` (`unlockTeamlead`), dialoog in `Topbar`.
+- `pages/Prepare.tsx` (`/voorbereiden`): vervolggesprek voorbereiden + oefenen; staat alleen in de URL (`s,c,v,st,pf,top,ob,a`),
+  ‘Start het gesprek’ zet antwoorden in sessionStorage `vi-gesprek`. Bezwaarlabels via `/sales/meta.objections`.
 - `app/services/cleanup.py`: eenmalig bij start premies uit klantoffertes verwijderen (vaste bronomschrijving; eerst
   `make_backup("voor_opruimen")`, audit per rij). Premielab/Excel blijven staan.
 - `app/services/teamlead.py`: `worklist`, `weekly`, `vetera_priorities` (invulhulp). `app/services/ai_guard.py`: teamleidercode

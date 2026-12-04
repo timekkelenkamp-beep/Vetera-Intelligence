@@ -24,7 +24,7 @@ def _pid(provider_id: int | None) -> int | None:
 @router.get("/meta")
 def meta():
     from ..services import conversation
-    return conversation.catalog()
+    return {**conversation.catalog(), "objections": [{"key": k, "label": o["label"]} for k, o in sales.OBJECTIONS.items()]}
 
 
 @router.get("/plan")

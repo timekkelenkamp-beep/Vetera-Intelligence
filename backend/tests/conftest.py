@@ -10,6 +10,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("VETERA_ANTHROPIC_API_KEY", "")
     monkeypatch.setenv("VETERA_AUTO_STARTPACK", "false")  # tests halen nooit echte websites op
+    monkeypatch.setenv("VETERA_TEAM_CODE_DEFAULT", "false")  # vaste teamleidercode alleen in eigen test
     from app import config, db
     config.get_settings.cache_clear()
     db.reset_engine()

@@ -485,3 +485,11 @@ Instellingen.
 - Afsluiten: uitkomst in één klik; klantvergelijking en vervolgmail als knoppen.
 - Signalen uit ‘De klant zegt’ verschijnen kort als melding (en blijven in de rode draad).
 - Menu-iconen in één kleur, paginakoppen zonder gekleurde tegel.
+
+## Teamleidercode en vervolggesprek voorbereiden
+- De teamleiderrol vraagt een code (vast ingesteld, alleen als hash opgeslagen; te wijzigen in Instellingen). De code geldt
+  per tabblad en ook voor AI. Na 5 foute pogingen volgt 5 minuten pauze.
+- ‘Vervolggesprek voorbereiden’ (startscherm Gesprek, `/voorbereiden`): vul in wat je al weet (situatie, verzekeraar, top 3,
+  bezwaar van vorige keer, bekende antwoorden). Je krijgt een plan (opening, wat je nog vraagt, sterkste punten, bezwaar,
+  afsluiting), kunt het kaart voor kaart oefenen en start daarna gericht: de coach vraagt alleen wat nog open is.
+  Alles staat alleen in de link van het tabblad (te bewaren of te printen), zonder naam en niets op de server.

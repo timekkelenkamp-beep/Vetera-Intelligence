@@ -10,7 +10,7 @@ test.beforeEach(async ({ context }) => {
 /** AI-acties zijn alleen beschikbaar in de teamleiderrol. */
 async function asTeamleader(page: any) {
   await page.goto("/");
-  await page.evaluate(() => localStorage.setItem("vi-role", "teamleider"));
+  await page.evaluate(() => { localStorage.setItem("vi-role", "teamleider"); sessionStorage.setItem("vi-team-ok", "1"); });
 }
 
 test("startpagina: lege installatie, rolkeuze en kort menu", async ({ page }) => {
@@ -226,6 +226,33 @@ test("gesprekscoach (alle fasen), oefenen en bezwaren-tab tonen zonder fouten", 
   expect(errors).toEqual([]);
 });
 
+test("vervolggesprek voorbereiden, oefenen en gericht starten", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/gesprek");
+  await page.getByRole("button", { name: "Vervolggesprek voorbereiden" }).click();
+  await expect(page.getByRole("heading", { name: "Vervolggesprek voorbereiden" })).toBeVisible();
+  await page.getByRole("button", { name: "Hulp bij pech" }).click();
+  await page.getByRole("button", { name: "Het is goedkoper" }).click();
+  await page.getByRole("button", { name: "Samen met iemand" }).click();
+  await page.getByRole("button", { name: /Naar jouw plan/ }).click();
+  await expect(page.getByText("Zo open je")).toBeVisible();
+  await expect(page.getByText(/Vorige keer hoorde ik/)).toBeVisible();
+  await expect(page.getByText("Als de klant weer zegt")).toBeVisible();
+  await page.getByRole("button", { name: "Oefen dit gesprek" }).click();
+  await expect(page.getByText(/1 van \d+/)).toBeVisible();
+  await page.getByRole("button", { name: "Toon voorbeeld" }).click();
+  await expect(page.getByText(/Fijn dat ik u weer spreek/)).toBeVisible();
+  await page.getByRole("button", { name: /Volgende/ }).click();
+  await expect(page.getByText(/2 van \d+/)).toBeVisible();
+  await page.getByRole("button", { name: "Start het gesprek" }).first().click();
+  await expect(page).toHaveURL(/\/gesprek\?.*s=terugbellen/);
+  await page.getByRole("button", { name: /Ontdekken/ }).click();
+  await expect(page.getByText(/^1 van \d+ bekend/)).toBeVisible();                              // voorbereide antwoorden staan klaar
+  await expect(page.getByLabel("Naam klant")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("adviseur ziet geen AI en kan niets versturen; teamleider wel", async ({ page }) => {
   const aiCalls: string[] = [];
   page.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/ai/") && u.pathname !== "/api/ai/status") aiCalls.push(u.pathname); });
@@ -246,7 +273,7 @@ test("adviseur ziet geen AI en kan niets versturen; teamleider wel", async ({ pa
   await expect(page.getByRole("tab", { name: "Rollenspel (AI)" })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Ken je concurrent" })).toBeVisible();          // quiz zit in Oefenen
   expect(aiCalls).toEqual([]);
-  await page.evaluate(() => localStorage.setItem("vi-role", "teamleider"));
+  await page.evaluate(() => { localStorage.setItem("vi-role", "teamleider"); sessionStorage.setItem("vi-team-ok", "1"); });
   await page.goto("/oefenen?tab=rollenspel");
   await expect(page.getByRole("button", { name: /Start oefengesprek/ })).toBeDisabled();   // geen sleutel in test
   await page.goto("/");
