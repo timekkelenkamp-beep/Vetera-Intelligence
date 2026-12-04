@@ -2,10 +2,10 @@ import * as React from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MessageCircle, Search, ShieldCheck, Lightbulb, Scale, Flag, Copy, Sparkles, Check, AlertTriangle, Printer, ArrowRight, HelpCircle, Calculator, BookOpen, Smartphone, ChevronDown, Quote, FileText, Compass, Star, Target, ListChecks, Heart, RotateCcw, Hand, Pencil, SkipForward, CornerDownLeft, Info, X } from "lucide-react";
+import { MessageCircle, Search, ShieldCheck, Lightbulb, Scale, Flag, Copy, Sparkles, Check, AlertTriangle, Printer, ArrowRight, HelpCircle, Calculator, Smartphone, ChevronDown, Quote, FileText, Compass, Star, Target, ListChecks, Heart, RotateCcw, Hand, Pencil, SkipForward, CornerDownLeft, Info, X, MoreHorizontal } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { ProviderLogo, SourceRef } from "@/components/common";
+import { SourceRef } from "@/components/common";
 import { useMyName } from "@/lib/role";
 import { COL, LEGEND } from "@/lib/colors";
 import { TalkCard } from "./Home";
@@ -32,7 +32,7 @@ const PARK = "Daar kom ik zeker op. Eerst wil ik weten wat bij u past; anders no
  *  de rode draad bij: wat de klant belangrijk vindt, wat nog open is en welke bezwaren je vóór bent.
  *  Zonder concurrent vergelijkt de coach met wat de meeste verzekeraars doen.
  *  `embedded`: als startscherm van de adviseur · `phone`: telefoonstand (smal venster, zonder menu). */
-export default function SalesCoach({ embedded, phone }: { embedded?: boolean; phone?: boolean }) {
+export default function SalesCoach({ phone }: { embedded?: boolean; phone?: boolean }) {
   const [params, setParams] = useSearchParams();
   const sit = params.get("s") || "";
   const pid = Number(params.get("c")) || null;
@@ -59,6 +59,7 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   const [allQ, setAllQ] = React.useState(() => { try { return localStorage.getItem("vi-alle-vragen") === "1"; } catch { return false; } });
   const [edit, setEdit] = React.useState(false);
   const [help, setHelp] = React.useState(false);
+  const [overview, setOverview] = React.useState(false);
   const [visited, setVisited] = React.useState<string[]>(saved0?.visited || []);
   React.useEffect(() => { if (sit) setVisited((v) => (v.includes(phase) ? v : [...v, phase])); }, [phase, sit]);
   const firstPid = React.useRef(true);
@@ -121,7 +122,10 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   const togglePrio = (k: string) => set({ top: (top.includes(k) ? top.filter((x) => x !== k) : [...top, k].slice(-3)).join(",") || null });
   const onSignals = (sg: any) => {
     if (!sg) return;
-    if (sg.flags?.length) setFlags((f) => [...f, ...sg.flags.filter((x: any) => !f.some((y) => y.key === x.key))]);
+    if (sg.flags?.length) {
+      setFlags((f) => [...f, ...sg.flags.filter((x: any) => !f.some((y) => y.key === x.key))]);
+      sg.flags.forEach((x: any) => toast(x.text, { duration: 8000 }));
+    }
     if (sg.style && sg.style !== style) { set({ st: sg.style }); toast(`Koopstijl herkend: ${sg.style_label}`, { description: "Zie Opening voor hoe je deze klant aanpakt." }); }
     if (sg.situation && sg.situation !== sit) toast(`Klinkt als: ${sg.situation_label}`, { action: { label: "Situatie wijzigen", onClick: () => set({ s: sg.situation }) } });
   };
@@ -158,45 +162,35 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
 
   const telUrl = () => { const p = new URLSearchParams(params); p.set("tel", "1"); return `/gesprek?${p.toString()}`; };
   const spiekUrl = () => `/spiek/${pid || 0}?${new URLSearchParams(Object.entries({ v: vehicle, k: derived.persona, s: sit, st: style, pf: profile, top: topStr }).filter(([, v]) => v) as [string, string][]).toString()}`;
-  const actions = (
-    <>
-      {!phone && <Button variant="secondary" icon={<Smartphone className="h-4 w-4" />} onClick={() => window.open(telUrl(), "vetera-tel", "width=480,height=900")}>Telefoonstand</Button>}
-      {sit && <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.open(spiekUrl(), "_blank")}>Gespreksplan</Button>}
-      {sit && <Button variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={reset}>Nieuw gesprek</Button>}
-      {sit && <Button variant="ghost" icon={<HelpCircle className="h-4 w-4" />} onClick={() => setHelp(!help)} aria-expanded={help} aria-label="Uitleg" title="Uitleg: kleuren, sneltoetsen en vangrails (?)" />}
-    </>
-  );
+  const menuItems: [string, React.ReactNode, () => void][] = [
+    ...(!phone ? [["Telefoonstand", <Smartphone key="t" className="h-4 w-4" />, () => window.open(telUrl(), "vetera-tel", "width=480,height=900")] as [string, React.ReactNode, () => void]] : []),
+    ["Gespreksplan printen", <Printer key="p" className="h-4 w-4" />, () => window.open(spiekUrl(), "_blank")],
+    ["Rode draad", <Compass key="r" className="h-4 w-4" />, () => setOverview((v) => !v)],
+    ["Uitleg en sneltoetsen", <HelpCircle key="h" className="h-4 w-4" />, () => setHelp((h) => !h)],
+  ];
   const vehicleSeg = <Segmented value={vehicle} onChange={(v) => set({ v: v === "auto" ? null : v })} options={["auto", "motor", "bromfiets"].map((v) => ({ value: v, label: <><VehicleIcon kind={v} className="h-4 w-4" />{phone ? null : VEHICLE_LABEL[v]}</> }))} />;
 
   if (!sit) {
     return (
-      <div className={cn("mx-auto", phone ? "max-w-[520px] text-[15px]" : "max-w-[1100px]")}>
+      <div className={cn("mx-auto", phone ? "max-w-[520px] text-[15px]" : "max-w-[860px]")}>
         {phone ? <div className="mb-3 text-[18px] font-extrabold">Waarvoor belt de klant?</div> : (
-          <PageHeader module={embedded ? "overzicht" : "gesprek"} eyebrow={embedded ? "Gesprek" : undefined} title="Waarvoor belt de klant?"
-            subtitle="Kies de situatie. De coach leidt het gesprek: eerst afspreken hoe het gaat, dan vragen, dan pas vertellen." actions={actions} />
+          <PageHeader title="Waarvoor belt de klant?" subtitle="Kies de situatie." actions={!phone && <Button variant="ghost" icon={<Smartphone className="h-4 w-4" />} onClick={() => window.open(telUrl(), "vetera-tel", "width=480,height=900")}>Telefoonstand</Button>} />
         )}
-        <Card className="mb-4 p-4">
-          <div className="mb-3 flex flex-wrap items-center gap-3">
-            {vehicleSeg}
-            {!phone && <span className="text-[12px] text-ink-faint">Toets <kbd className="rounded bg-surface px-1">1</kbd>–<kbd className="rounded bg-surface px-1">9</kbd> kiest een situatie</span>}
-          </div>
+        <div className="mb-4">
+          <div className="mb-3">{vehicleSeg}</div>
           {!meta.data ? <Skel /> : (
-            <div className={cn("grid gap-2", phone ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3")}>
+            <div className={cn("grid gap-2", phone ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2")}>
               {meta.data.situations.map((s: any, i: number) => (
-                <button key={s.key} onClick={() => start(s.key)} title={s.goal}
-                  className="flex items-start gap-3 rounded-[14px] bg-white px-3 py-3 text-left shadow-soft ring-1 ring-line transition-all hover:-translate-y-[1px] hover:shadow-lift">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface text-[12px] font-bold text-ink-muted">{i + 1}</span>
-                  <span className="min-w-0">
-                    <span className="block text-[15px] font-bold">{s.label}</span>
-                    <span className="block text-[12px] leading-snug text-ink-muted">{s.hint}</span>
-                  </span>
+                <button key={s.key} onClick={() => start(s.key)} title={s.hint}
+                  className="flex items-center gap-3 rounded-[12px] bg-white px-3 py-3 text-left ring-1 ring-line transition-colors hover:bg-surface">
+                  <span className="w-4 shrink-0 text-center text-[12px] font-semibold text-ink-faint">{i + 1}</span>
+                  <span className="min-w-0 text-[15px] font-semibold">{s.label}</span>
                 </button>
               ))}
             </div>
           )}
           <StartSays onPick={(sg) => start(sg.situation, { st: sg.style || null })} />
-        </Card>
-        <p className="flex items-center gap-1.5 text-[12px] text-ink-muted"><ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Klant- en offertegegevens leg je nergens in deze tool vast. Wat de klant zegt, gebruik je alleen tijdens het gesprek.</p>
+        </div>
       </div>
     );
   }
@@ -208,100 +202,99 @@ export default function SalesCoach({ embedded, phone }: { embedded?: boolean; ph
   const title = `${S?.short || "Gesprek"}${prov ? ` · klant zit bij ${prov.name}` : S && S.competitor !== "geen" ? " · huidige verzekeraar onbekend" : ""}`;
 
   return (
-    <div className={cn("mx-auto", phone ? "max-w-[520px] text-[15px]" : "max-w-[1240px]")}>
-      {phone ? (
-        <div className="mb-3 flex items-center justify-between">
-          <h1 className="text-[18px] font-extrabold">{S?.short || "Gesprek"}</h1>
-          <span className="flex items-center gap-3">
-            <button onClick={() => setHelp(!help)} aria-label="Uitleg" className="text-ink-muted"><HelpCircle className="h-5 w-5" /></button>
-            <button onClick={reset} className="text-[13.5px] font-semibold text-accent">Nieuw gesprek</button>
-          </span>
-        </div>
-      ) : (
-        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="min-w-0 flex-1">
-            <h1 className="text-[22px] font-extrabold leading-tight tracking-tight">{title}</h1>
-            {S?.goal && <p className="text-[13.5px] text-ink-muted">{S.goal}</p>}
-          </div>
-          <div className="ml-auto flex shrink-0 flex-wrap gap-1">{actions}</div>
-        </div>
-      )}
+    <div className={cn("mx-auto", phone ? "max-w-[520px] text-[15px]" : "max-w-[860px]")}>
+      <div className="mb-4 flex items-center gap-3">
+        <h1 className={cn("min-w-0 flex-1 font-extrabold leading-tight tracking-tight", phone ? "text-[18px]" : "text-[22px]")}>{phone ? S?.short || "Gesprek" : title}</h1>
+        <Button variant="ghost" size="sm" icon={<RotateCcw className="h-4 w-4" />} onClick={reset}>Nieuw gesprek</Button>
+        <MoreMenu items={menuItems} />
+      </div>
 
       {help && <HelpPanel phone={phone} onClose={() => setHelp(false)} />}
+      {overview && <div className="vi-in mb-4"><RodeDraad meta={meta.data} plan={plan.data} disc={disc.data} answers={answers} top={top} prevents={derived.prevents} asked={asked} setAsked={setAsked}
+        flags={flags} phase={phase} goto={(f) => set({ fase: f })} onClose={() => setOverview(false)} /></div>}
 
-      {/* Klantregel: wat je weet in één regel; ‘Wijzig’ toont alle keuzes */}
-      <Card className="mb-3 p-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Tag>{S?.label}</Tag>
-          <Tag>{prov ? <><ProviderLogo name={prov.name} logoUrl={prov.logo} size={18} id={prov.id} />{prov.name}</> : S?.competitor === "geen" ? "vergelijk met de markt" : "verzekeraar onbekend"}</Tag>
-          <Tag><VehicleIcon kind={vehicle} className="h-3.5 w-3.5" />{VEHICLE_LABEL[vehicle]}</Tag>
-          {style && <Tag>{label(meta.data?.styles, style)}</Tag>}
-          {profile && <Tag>{prof?.label}</Tag>}
-          {derived.persona && <Tag>{label(personas.data, derived.persona) || derived.persona}</Tag>}
-          {top.length > 0 && <Tag color={COL.klant}><Star className="h-3 w-3" />{prioLabels.join(" · ")}</Tag>}
-          {derived.suggest.style && <Suggest color={COL.klant} onClick={() => set({ st: derived.suggest.style })}>Koopstijl {label(meta.data?.styles, derived.suggest.style)}?</Suggest>}
-          {derived.suggest.profile && <Suggest color={COL.klant} onClick={() => set({ pf: derived.suggest.profile })}>{label(meta.data?.profiles, derived.suggest.profile)}?</Suggest>}
-          {derived.suggest.situation && <Suggest color={COL.klant} onClick={() => set({ s: derived.suggest.situation })}>Situatie: {label(meta.data?.situations, derived.suggest.situation)}?</Suggest>}
-          <button onClick={() => setEdit(!edit)} aria-expanded={edit} className="ml-auto flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-bold text-accent hover:bg-surface">
-            <Pencil className="h-3.5 w-3.5" />{edit ? "Klaar" : "Wijzig"}
-          </button>
-        </div>
-        {edit && (
-          <div className="mt-3 border-t border-line pt-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <select aria-label="Situatie" value={sit} onChange={(e) => set({ s: e.target.value })} className="h-10 rounded-[12px] border-0 bg-surface px-3 text-[13.5px] font-semibold ring-1 ring-line">
-                {(meta.data?.situations || []).map((s: any) => <option key={s.key} value={s.key}>{s.label}</option>)}
-              </select>
-              <select aria-label="Huidige verzekeraar" value={pid || ""} onChange={(e) => set({ c: e.target.value || null })}
-                className="h-10 min-w-[200px] rounded-[12px] border-0 bg-surface px-3 text-[13.5px] font-semibold ring-1 ring-line">
-                <option value="">{S?.competitor === "geen" ? "Geen verzekeraar: vergelijk met de markt" : "Huidige verzekeraar: onbekend / geen"}</option>
-                {(provs.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-              {vehicleSeg}
-            </div>
-            <ChipRow label="Koopstijl" items={meta.data?.styles || []} value={style} onPick={(k) => set({ st: style === k ? null : k })} color={COL.klant} suggest={derived.suggest.style} />
-            <ChipRow label="Klant" items={meta.data?.profiles || []} value={profile} color={COL.klant} suggest={derived.suggest.profile}
-              onPick={(k) => { const p = meta.data.profiles.find((x: any) => x.key === k); set({ pf: profile === k ? null : k, ...(p?.vehicle && profile !== k ? { v: p.vehicle } : {}) }); }} />
-            <ChipRow label="Klanttype" items={(personas.data || []).map((p: any) => ({ ...p, signal: p.hint }))} value={derived.persona} color={COL.klant}
-              onPick={(k) => set({ k: params.get("k") === k ? null : k })} note={derived.persona && !params.get("k") ? "uit antwoorden" : undefined} />
+      {/* Klantregel: alleen wat je weet; ‘Wijzig’ toont alle keuzes */}
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <Tag><VehicleIcon kind={vehicle} className="h-3.5 w-3.5" />{VEHICLE_LABEL[vehicle]}</Tag>
+        {style && <Tag>{label(meta.data?.styles, style)}</Tag>}
+        {profile && <Tag>{prof?.label}</Tag>}
+        {derived.persona && <Tag>{label(personas.data, derived.persona) || derived.persona}</Tag>}
+        {top.length > 0 && <Tag color={COL.klant}><Star className="h-3 w-3" />{prioLabels.join(" · ")}</Tag>}
+        {derived.suggest.style && <Suggest color={COL.klant} onClick={() => set({ st: derived.suggest.style })}>Koopstijl {label(meta.data?.styles, derived.suggest.style)}?</Suggest>}
+        {derived.suggest.profile && <Suggest color={COL.klant} onClick={() => set({ pf: derived.suggest.profile })}>{label(meta.data?.profiles, derived.suggest.profile)}?</Suggest>}
+        {derived.suggest.situation && <Suggest color={COL.klant} onClick={() => set({ s: derived.suggest.situation })}>Situatie: {label(meta.data?.situations, derived.suggest.situation)}?</Suggest>}
+        <button onClick={() => setEdit(!edit)} aria-expanded={edit} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold text-accent hover:bg-surface">
+          <Pencil className="h-3.5 w-3.5" />{edit ? "Klaar" : "Wijzig"}
+        </button>
+      </div>
+      {edit && (
+        <Card className="vi-in mb-3 p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <select aria-label="Situatie" value={sit} onChange={(e) => set({ s: e.target.value })} className="h-10 rounded-[12px] border-0 bg-surface px-3 text-[13.5px] font-semibold ring-1 ring-line">
+              {(meta.data?.situations || []).map((s: any) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            </select>
+            <select aria-label="Huidige verzekeraar" value={pid || ""} onChange={(e) => set({ c: e.target.value || null })}
+              className="h-10 min-w-[200px] rounded-[12px] border-0 bg-surface px-3 text-[13.5px] font-semibold ring-1 ring-line">
+              <option value="">{S?.competitor === "geen" ? "Geen verzekeraar: vergelijk met de markt" : "Huidige verzekeraar: onbekend / geen"}</option>
+              {(provs.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            {vehicleSeg}
           </div>
-        )}
-        <SaysBar pid={pid} inputRef={saysRef} onMatch={(r) => { onSignals(r.signals); if (r.provider_id && r.provider_id !== pid) set({ c: String(r.provider_id) }); if (r.keys[0]) openObjection(r.keys[0]); }} />
-      </Card>
-      {coachNotice}
+          <ChipRow label="Koopstijl" items={meta.data?.styles || []} value={style} onPick={(k) => set({ st: style === k ? null : k })} color={COL.klant} suggest={derived.suggest.style} />
+          <ChipRow label="Klant" items={meta.data?.profiles || []} value={profile} color={COL.klant} suggest={derived.suggest.profile}
+            onPick={(k) => { const p = meta.data.profiles.find((x: any) => x.key === k); set({ pf: profile === k ? null : k, ...(p?.vehicle && profile !== k ? { v: p.vehicle } : {}) }); }} />
+          <ChipRow label="Klanttype" items={(personas.data || []).map((p: any) => ({ ...p, signal: p.hint }))} value={derived.persona} color={COL.klant}
+            onPick={(k) => set({ k: params.get("k") === k ? null : k })} note={derived.persona && !params.get("k") ? "uit antwoorden" : undefined} />
+        </Card>
+      )}
+      <SaysBar pid={pid} inputRef={saysRef} onMatch={(r) => { onSignals(r.signals); if (r.provider_id && r.provider_id !== pid) set({ c: String(r.provider_id) }); if (r.keys[0]) openObjection(r.keys[0]); }} />
+      <div className="mt-4">{coachNotice}</div>
 
-      <nav className="mb-1 grid grid-cols-5 gap-1 rounded-[16px] bg-surface p-1" aria-label="Fasen van het gesprek">
+      <nav className="mb-4 flex gap-1 border-b border-line" aria-label="Fasen van het gesprek">
         {PHASES.map((p, i) => {
           const cur = phase === p.key, done = !cur && visited.includes(p.key);
           return (
             <button key={p.key} onClick={() => set({ fase: p.key })} aria-current={cur ? "step" : undefined} title={`${p.label} (toets ${i + 1})`}
-              className={cn("flex items-center justify-center gap-2 rounded-[12px] px-2 py-2.5 text-[13.5px] font-bold transition-colors", cur ? "bg-white text-ink shadow-soft" : "text-ink-muted hover:text-ink")}>
-              <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[12px]", cur ? "bg-[#00866f] text-white" : done ? "bg-[#00866f]/15 text-[#00866f]" : "bg-white text-ink-faint")}>{done ? <Check className="h-3 w-3" /> : i + 1}</span>
+              className={cn("-mb-px flex flex-1 items-center justify-center gap-1.5 border-b-2 px-1 py-2.5 text-[13.5px] font-semibold transition-colors", cur ? "border-[#00866f] text-ink" : "border-transparent text-ink-muted hover:text-ink")}>
+              {done ? <Check className="h-3.5 w-3.5 text-[#00866f]" /> : <span className="text-[12px] text-ink-faint">{i + 1}</span>}
               <span className={phone ? "hidden" : "hidden sm:inline"}>{p.label}</span>
             </button>
           );
         })}
       </nav>
-      <div className="mx-2 mb-4 h-1 overflow-hidden rounded-full bg-surface" aria-hidden><div className="h-full rounded-full bg-[#00866f] transition-all duration-300" style={{ width: `${(100 * PHASES.findIndex((p) => p.key === phase)) / (PHASES.length - 1)}%` }} /></div>
 
       <SayNow phase={phase} plan={plan.data} ctx={ctx} cname={cname} goto={(f) => set({ fase: f })} />
 
-      <div className={cn("grid grid-cols-1 gap-4", !phone && "xl:grid-cols-[1fr_300px]")}>
-        <div className="order-2 min-w-0 xl:order-1">
-          {phase === "opening" && <Opening ctx={ctx} plan={plan.data} cname={cname} />}
-          {phase === "ontdekken" && disc.data && meta.data && <Discover data={disc.data} meta={meta.data} answers={answers} setAnswers={setAnswers} onObjection={openObjection} phone={phone}
-            top={top} togglePrio={togglePrio} suggestPrio={derived.suggest.priorities} prevents={derived.prevents} asked={asked} setAsked={setAsked} trialClose={plan.data?.trial_close}
-            next={() => set({ fase: "vergelijken" })} all={allQ} setAll={toggleAll} step={step} summary={summary} markSaid={markSaid}
-            skip={(k) => setSkipped((s) => [...s, k])} resetSkipped={() => setSkipped([])} />}
-          {phase === "vergelijken" && <Compare ctx={ctx} cname={cname} onObjection={openObjection} phone={phone} />}
-          {phase === "bezwaren" && <Objections ctx={ctx} selected={objKey} onSelect={openObjection} />}
-          {phase === "afsluiten" && <Close ctx={ctx} used={used} sensitive={!!S?.sensitive} />}
-        </div>
-        <div className="order-1 xl:order-2">
-          <RodeDraad meta={meta.data} plan={plan.data} disc={disc.data} answers={answers} top={top} prevents={derived.prevents} asked={asked} setAsked={setAsked}
-            flags={flags} phase={phase} compact={phone} goto={(f) => set({ fase: f })} />
-        </div>
+      <div className="min-w-0">
+        {phase === "opening" && <Opening ctx={ctx} plan={plan.data} cname={cname} />}
+        {phase === "ontdekken" && disc.data && meta.data && <Discover data={disc.data} meta={meta.data} answers={answers} setAnswers={setAnswers} onObjection={openObjection} phone={phone}
+          top={top} togglePrio={togglePrio} suggestPrio={derived.suggest.priorities} prevents={derived.prevents} asked={asked} setAsked={setAsked} trialClose={plan.data?.trial_close}
+          next={() => set({ fase: "vergelijken" })} all={allQ} setAll={toggleAll} step={step} summary={summary} markSaid={markSaid}
+          skip={(k) => setSkipped((s) => [...s, k])} resetSkipped={() => setSkipped([])} />}
+        {phase === "vergelijken" && <Compare ctx={ctx} cname={cname} onObjection={openObjection} phone={phone} />}
+        {phase === "bezwaren" && <Objections ctx={ctx} selected={objKey} onSelect={openObjection} />}
+        {phase === "afsluiten" && <Close ctx={ctx} used={used} sensitive={!!S?.sensitive} />}
       </div>
+    </div>
+  );
+}
+
+/** Eén knop ‘⋯’ voor alles wat je niet elke keer nodig hebt. */
+function MoreMenu({ items }: { items: [string, React.ReactNode, () => void][] }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div className="relative">
+      <button onClick={() => setOpen(!open)} aria-label="Meer" aria-expanded={open} className="flex h-9 w-9 items-center justify-center rounded-[10px] text-ink-muted hover:bg-surface hover:text-ink"><MoreHorizontal className="h-5 w-5" /></button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div className="vi-in absolute right-0 top-10 z-40 min-w-[220px] rounded-[12px] bg-white p-1.5 shadow-lift ring-1 ring-line" role="menu">
+            {items.map(([l, icon, run]) => (
+              <button key={l} role="menuitem" onClick={() => { setOpen(false); run(); }} className="flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-[13.5px] hover:bg-surface"><span className="text-ink-faint">{icon}</span>{l}</button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -504,7 +497,7 @@ function SaysBar({ pid, onMatch, inputRef }: { pid: number | null; onMatch: (r: 
 }
 
 // ---------------------------------------------------------------- rode draad (zijpaneel)
-function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, flags, phase, compact, goto }: { meta: any; plan: any; disc: any; answers: Answers; top: string[]; prevents: string[]; asked: string[]; setAsked: (a: string[]) => void; flags: any[]; phase: string; compact?: boolean; goto: (f: string) => void }) {
+function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, flags, phase, compact, goto, onClose }: { meta: any; plan: any; disc: any; answers: Answers; top: string[]; prevents: string[]; asked: string[]; setAsked: (a: string[]) => void; flags: any[]; phase: string; compact?: boolean; goto: (f: string) => void; onClose?: () => void }) {
   const [more, setMore] = React.useState(false);
   const [open, setOpen] = React.useState(!compact);
   if (!meta || !plan) return null;
@@ -518,11 +511,12 @@ function RodeDraad({ meta, plan, disc, answers, top, prevents, asked, setAsked, 
   const prios = top.map((k) => meta.priorities.find((p: any) => p.key === k)).filter(Boolean);
   const head = "mb-1 flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-ink-faint";
   return (
-    <Card className={cn("p-4", !compact && "xl:sticky xl:top-4")}>
+    <Card className="p-4">
       <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-left" aria-expanded={open}>
         <span className="flex items-center gap-2 text-[13.5px] font-extrabold"><Compass className="h-4 w-4 text-[#7b5cf0]" /> Rode draad</span>
         <span className="text-[12px] font-semibold text-ink-muted">{known}/{layers.length} lagen · top {prios.length}/3<ChevronDown className={cn("ml-1 inline h-3.5 w-3.5 transition-transform", open && "rotate-180")} /></span>
       </button>
+      {onClose && <div className="-mt-1 text-right"><button onClick={onClose} className="text-[12px] font-semibold text-ink-muted hover:text-ink">Sluiten</button></div>}
       {open && (
         <div className="mt-3 space-y-3 text-[13.5px]">
           <div>
@@ -603,21 +597,23 @@ function PreventHints({ items, phase, asked, setAsked }: { items: any[]; phase: 
 function Opening({ ctx, plan, cname }: { ctx: any; plan: any; cname: string }) {
   const { data } = useQuery({ queryKey: ["sales-cheat", ctx.pid, ctx.vehicle, ctx.persona, ctx.situation], queryFn: () => api.get(`/sales/cheat/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, situation: ctx.situation || undefined }), retry: false });
   const [asked, setAsked] = React.useState<string[]>([]);
+  const [more, setMore] = React.useState(false);
   if (!plan) return <Skel />;
   const head = "mb-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint";
   return (
     <div className="space-y-4">
-      <Card className="overflow-hidden">
-        <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr]">
-          <div className="p-5">
+      <Card className="p-5">
             <div className={head}>Zo leid je het gesprek</div>
             <ol className="space-y-1.5 text-[13.5px]">
               {plan.agenda.map((a: string, i: number) => <li key={a} className="flex items-center gap-2.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface text-[12px] font-bold text-ink-muted">{i + 1}</span>{a}</li>)}
             </ol>
-            {plan.situation.sales && <p className="mt-4 rounded-[12px] p-3 text-[13.5px]" style={tint(COL.klant, 9)}><b>Vraagt de klant meteen naar de prijs?</b> “{PARK}”</p>}
-            <p className="mt-3 text-[12px] text-ink-muted">Met een korte afspraak vooraf leid jij het gesprek. Wie eerst vraagt, weet welke punten voor deze klant tellen.</p>
-          </div>
-          <div className="border-t border-line p-5 lg:border-l lg:border-t-0">
+            {plan.situation.sales && <p className="mt-4 text-[13.5px] text-ink-soft"><b className="text-ink">Vraagt de klant meteen naar de prijs?</b> “{PARK}”</p>}
+      </Card>
+      <button onClick={() => setMore(!more)} aria-expanded={more} className="flex items-center gap-1 text-[13.5px] font-semibold text-accent">
+        {more ? "Minder" : "Meer over deze klant"}<ChevronDown className={cn("h-4 w-4 transition-transform", more && "rotate-180")} />
+      </button>
+      {more && <Card className="vi-in overflow-hidden">
+          <div className="p-5">
             {plan.style ? (
               <>
                 <div className={head}>Koopstijl: {plan.style.label}</div>
@@ -628,9 +624,8 @@ function Opening({ ctx, plan, cname }: { ctx: any; plan: any; cname: string }) {
             ) : <Empty><b className="text-ink">Koopstijl nog niet bekend.</b> Kies hem via ‘Wijzig’ zodra je hem herkent, of typ wat de klant zegt.</Empty>}
             {plan.profile && <div className="mt-4"><div className={head}>{plan.profile.label}</div><ul className="space-y-1 text-[13.5px]">{plan.profile.tips.map((t: string) => <li key={t} className="flex gap-2"><Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-faint" />{t}</li>)}</ul></div>}
           </div>
-        </div>
         {data && (
-          <div className="border-t border-line bg-surface/40 p-5">
+          <div className="border-t border-line p-5">
             <div className={head}>Weet vooraf {ctx.market ? "(tegenover de meeste verzekeraars)" : `(tegenover ${cname})`}</div>
             <div className="grid grid-cols-1 gap-x-6 gap-y-2 text-[13.5px] md:grid-cols-2">
               <div className="space-y-1.5">
@@ -646,8 +641,8 @@ function Opening({ ctx, plan, cname }: { ctx: any; plan: any; cname: string }) {
             </div>
           </div>
         )}
-      </Card>
-      <PreventHints items={plan.prevent} phase="opening" asked={asked} setAsked={setAsked} />
+      </Card>}
+      {more && <PreventHints items={plan.prevent} phase="opening" asked={asked} setAsked={setAsked} />}
     </div>
   );
 }
@@ -720,9 +715,28 @@ function OptionNote({ q, a }: { q: any; a?: string }) {
   return o?.note ? <div className="mt-2 flex gap-1.5 text-[12px] font-semibold text-ink-soft"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{o.note}</div> : null;
 }
 
-function CoreQuestion({ q, a, onPick, onObjection, showTip, numbered }: { q: any; a?: string; onPick: (v: string) => void; onObjection?: (k: string) => void; showTip: boolean; numbered?: boolean }) {
+function CoreQuestion({ q, a, onPick, onObjection, showTip, numbered, calm }: { q: any; a?: string; onPick: (v: string) => void; onObjection?: (k: string) => void; showTip: boolean; numbered?: boolean; calm?: boolean }) {
   const opt = q.options.find((o: any) => o.value === a);
   const tag = q.tag === "kans" ? { c: COL.vetera } : q.tag === "risico" ? { c: COL.elders } : null;
+  const [probe, setProbe] = React.useState(false);
+  if (calm) return (
+    <Card className={cn("p-5", opt && opt.relevant === false && "opacity-60")}>
+      <p className="text-[18px] font-bold leading-snug">“{q.open}”</p>
+      <button onClick={() => setProbe(!probe)} className="mt-1 text-[12px] font-semibold text-accent hover:underline">{probe ? "Minder" : "Doorvragen"}</button>
+      {probe && <p className="mt-1 text-[13.5px] text-ink-soft">“{q.probe}”</p>}
+      <div className="mt-4">
+        <Options q={q} a={a} onPick={onPick} numbered={numbered} />
+        <OptionNote q={q} a={a} />
+      </div>
+      {opt && opt.relevant && (
+        <div className="mt-4 space-y-2 border-t border-line pt-3">
+          <div className="text-[12px] font-semibold text-ink-muted">Dit telt: laat hem de waarde zelf benoemen</div>
+          <SpinLine k="implicatie" label="Gevolg" text={q.implication} />
+          <SpinLine k="nut" label="Waarde" text={q.payoff} />
+        </div>
+      )}
+    </Card>
+  );
   return (
     <Card className={cn("p-4", opt && opt.relevant === false && "opacity-60")}>
       {(q.focus || q.priority || tag) && (
@@ -842,12 +856,9 @@ function Discover(props: DiscoverProps) {
   const pct = Math.round((100 * done) / Math.max(1, data.questions.length));
   return (
     <div className="space-y-4">
-      <div>
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[13.5px] text-ink-muted">
-          <span className="shrink-0 tabular">{done} van {data.questions.length} bekend{done ? <button className="ml-2 font-semibold text-accent hover:underline" onClick={() => setAnswers({})}>opnieuw</button> : null}</span>
-          <Segmented value={all ? "alle" : "een"} onChange={(v) => setAll(v === "alle")} options={[{ value: "een", label: "Eén vraag tegelijk" }, { value: "alle", label: "Alle vragen" }]} />
-        </div>
-        <div className="h-2 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Wat weet je al"><div className="h-full rounded-full bg-[#00866f] transition-all" style={{ width: `${pct}%` }} /></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-muted" aria-label={`Wat weet je al: ${pct}%`}>
+        <span className="tabular">{done} van {data.questions.length} bekend{done ? <button className="ml-2 font-semibold text-accent hover:underline" onClick={() => setAnswers({})}>opnieuw</button> : null}</span>
+        <button onClick={() => setAll(!all)} className="font-semibold text-accent hover:underline">{all ? "Eén vraag tegelijk" : "Alle vragen"}</button>
       </div>
       {all ? <DiscoverAll {...props} /> : <DiscoverFocus {...props} />}
     </div>
@@ -907,7 +918,7 @@ function DiscoverFocus({ data, meta, answers, setAnswers, onObjection, next, top
       <div key={cur ? (cur.kind === "q" ? cur.q.key : cur.kind === "prevent" ? cur.p.key : cur.kind) : "x"} className="vi-in">
       {!cur ? <Skel /> : cur.kind === "q" ? (
         <div>
-          <CoreQuestion q={cur.q} a={answers[cur.q.key]} onPick={(v) => pick(cur.q, v)} onObjection={onObjection} showTip numbered />
+          <CoreQuestion q={cur.q} a={answers[cur.q.key]} onPick={(v) => pick(cur.q, v)} onObjection={onObjection} showTip numbered calm />
           {bar(answers[cur.q.key] ? "Volgende vraag" : "Volgende (zonder antwoord)")}
         </div>
       ) : cur.kind === "prio" ? (
@@ -916,7 +927,7 @@ function DiscoverFocus({ data, meta, answers, setAnswers, onObjection, next, top
           {bar(top.length ? "Verder" : "Later vragen")}
         </div>
       ) : cur.kind === "prevent" ? (
-        <Card className="p-5" style={tint("#7b5cf0", 9)}>
+        <Card className="p-5">
           <div className="mb-1 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide"><ShieldCheck className="h-4 w-4" /> Voorkom later ‘{cur.p.label}’</div>
           <p className="text-[16px] font-semibold leading-relaxed">“{cur.p.q}”</p>
           <p className="mt-1 text-[12px] opacity-80">{cur.p.why}</p>
@@ -929,7 +940,7 @@ function DiscoverFocus({ data, meta, answers, setAnswers, onObjection, next, top
           {bar("Klopt: verder", { skip: false })}
         </Card>
       ) : cur.kind === "trial" ? (
-        <Card className="p-5" style={tint("#00866f", 8)}>
+        <Card className="p-5">
           <div className="mb-1 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide"><Flag className="h-4 w-4" /> Proefafsluiting</div>
           <p className="text-[16px] font-semibold leading-relaxed">“{trialClose}”</p>
           <p className="mt-1 text-[12px]">Twijfelt de klant? Vraag waarover, en ga daar eerst op in.</p>
@@ -956,7 +967,6 @@ function DiscoverFocus({ data, meta, answers, setAnswers, onObjection, next, top
           ))}
         </div>
       )}
-      <Technique t={data.technique} />
     </div>
   );
 }
@@ -1006,23 +1016,27 @@ function DiscoverAll({ data, meta, answers, setAnswers, onObjection, next, phone
 function Compare({ ctx, cname, onObjection, phone }: { ctx: any; cname: string; onObjection: (k: string) => void; phone?: boolean }) {
   const [full, setFull] = React.useState(false);
   const [moreSc, setMoreSc] = React.useState(false);
+  const [open, setOpen] = React.useState<string | null>(null);
   const cmp = useCompare(ctx);
   const sc = useQuery({ queryKey: ["sales-scen", ctx.pid, ctx.vehicle, ctx.persona, ctx.skip], queryFn: () => api.get(`/sales/scenarios/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined, skip: ctx.skip || undefined }) });
   if (!cmp.data) return <Skel />;
-  const { pro, con, rel, skip, prio: prioFeat } = rankPoints(ctx, cmp.data);
+  const { pro, con, rel, prio: prioFeat } = rankPoints(ctx, cmp.data);
   const name = ctx.market ? "meeste verzekeraars" : cname;
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13.5px] text-ink-muted">{ctx.market ? cmp.data.note : rel.size || skip.size || prioFeat.size ? "Gesorteerd op de top 3 en wat de klant belangrijk vindt." : "Tip: met de ontdekvragen valt weg wat voor de klant niet telt."}</span>
-        {!phone && !ctx.market && <Segmented value={full ? "alles" : "klant"} onChange={(v) => setFull(v === "alles")} options={[{ value: "klant", label: "Voor deze klant" }, { value: "alles", label: "Volledige vergelijking" }]} />}
+    <div className="space-y-4">
+      {full && !ctx.market ? <>
+        <button onClick={() => setFull(false)} className="text-[13.5px] font-semibold text-accent hover:underline">← Terug naar de korte vergelijking</button>
+        <TalkCard pid={ctx.pid} level="" vehicle={ctx.vehicle} persona={ctx.persona} onVehicle={() => {}} inCoach />
+      </> : <>
+      <CompareTable pro={pro} con={con} name={ctx.market ? "Meeste verzekeraars" : cname} rel={rel} prio={prioFeat} onObjection={onObjection} stacked={phone} />
+      <div className="flex flex-wrap gap-2">
+        <Button variant={open === "prijs" ? "primary" : "ghost"} onClick={() => setOpen(open === "prijs" ? null : "prijs")}>Prijs omrekenen</Button>
+        <Button variant={open === "verhaal" ? "primary" : "ghost"} onClick={() => setOpen(open === "verhaal" ? null : "verhaal")}>Schadeverhaal</Button>
+        {!phone && !ctx.market && <Button variant="ghost" onClick={() => setFull(true)}>Volledige vergelijking</Button>}
       </div>
-      {full && !ctx.market ? <TalkCard pid={ctx.pid} level="" vehicle={ctx.vehicle} persona={ctx.persona} onVehicle={() => {}} inCoach /> : <>
-      <CompareTable pro={pro} con={con} same={cmp.data.same || 0} unknown={cmp.data.unknown || 0} name={ctx.market ? "Meeste verzekeraars" : cname} rel={rel} prio={prioFeat} onObjection={onObjection} stacked={phone} />
-      <PriceTool ctx={ctx} />
-      <Card className="p-5">
-        <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><BookOpen className="h-5 w-5 text-ink-faint" /> Schadeverhalen: maak het verschil voelbaar</div>
-        <p className="mb-3 text-[12px] text-ink-muted">{sc.data?.note}</p>
+      {open === "prijs" && <div className="vi-in"><PriceTool ctx={ctx} /></div>}
+      {open === "verhaal" && <Card className="vi-in p-5">
+        <div className="mb-3 text-[15px] font-extrabold">Schadeverhaal: maak het verschil voelbaar</div>
         {!sc.data ? <Skel /> : !sc.data.scenarios.length ? <Empty>Nog te weinig bekend voor een voorbeeld.</Empty> : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {[...sc.data.scenarios].sort((a: any, b: any) => Number(!!b.relevant) - Number(!!a.relevant)).slice(0, moreSc ? 6 : 1).map((s: any) => (
@@ -1045,7 +1059,7 @@ function Compare({ ctx, cname, onObjection, phone }: { ctx: any; cname: string; 
           </div>
         )}
         {sc.data && sc.data.scenarios.length > 1 && <button onClick={() => setMoreSc(!moreSc)} className="mt-3 text-[12px] font-semibold text-accent hover:underline">{moreSc ? "Minder" : `Meer schadeverhalen (${Math.min(6, sc.data.scenarios.length) - 1})`}</button>}
-      </Card>
+      </Card>}
       </>}
     </div>
   );
@@ -1059,15 +1073,10 @@ const PRIO_FEATURES: Record<string, string[]> = {
 };
 
 /** Vergelijking als tabel: per kenmerk Vetera naast de ander, de ruimere kant licht gekleurd, met één bronicoon. */
-function CompareTable({ pro, con, same, unknown, name, rel, prio, onObjection, stacked }: { pro: any[]; con: any[]; same: number; unknown: number; name: string; rel: Set<string>; prio: Set<string>; onObjection: (k: string) => void; stacked?: boolean }) {
+function CompareTable({ pro, con, name, rel, prio, onObjection, stacked }: { pro: any[]; con: any[]; name: string; rel: Set<string>; prio: Set<string>; onObjection: (k: string) => void; stacked?: boolean }) {
   const [all, setAll] = React.useState(false);
-  const focus = rel.size > 0 || prio.size > 0;
-  const counts = (xs: any[]) => (focus ? xs.filter((x) => rel.has(x.key) || prio.has(x.key)).length : xs.length);
-  const nPro = counts(pro), nCon = counts(con);
   const rows = [...pro.slice(0, all ? 99 : 3).map((x) => ({ ...x, win: "vetera" })), ...con.slice(0, all ? 99 : 2).map((x) => ({ ...x, win: "elders" }))];
   const more = pro.length + con.length - rows.length;
-  const total = Math.max(1, pro.length + con.length + same + unknown);
-  const seg = [[pro.length, COL.vetera], [con.length, COL.elders], [same, COL.anders], [unknown, COL.neutraal]] as [number, string][];
   const cell = (on: boolean, color: string, text: string) => (
     <div className={cn("rounded-[10px] px-2.5 py-1.5 text-[13.5px]", !on && "text-ink-soft")} style={on ? tint(color, 11) : undefined}>
       {on && <Check className="mr-1 inline h-3.5 w-3.5" />}{text}
@@ -1076,14 +1085,10 @@ function CompareTable({ pro, con, same, unknown, name, rel, prio, onObjection, s
   return (
     <Card className="overflow-hidden">
       <div className="border-b border-line p-4">
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13.5px]">
-          <span className="text-[15px] font-extrabold">Verschillen</span>
-          <span><b style={{ color: COL.vetera }}>Vetera ruimer {pro.length}</b></span>
-          <span><b style={{ color: COL.elders }}>{name} ruimer {con.length}</b></span>
-          <span className="text-ink-muted">gelijk of anders {same} · nog onbekend {unknown}</span>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[15px]">
+          <b style={{ color: COL.vetera }}>Vetera ruimer {pro.length}</b>
+          <b style={{ color: COL.elders }}>{name} ruimer {con.length}</b>
         </div>
-        {focus && <div className="mt-1 text-[13.5px]"><Star className="mr-1 inline h-3.5 w-3.5" style={{ color: COL.klant }} />Op wat deze klant belangrijk vindt: <b style={{ color: COL.vetera }}>Vetera ruimer {nPro}</b> · <b style={{ color: COL.elders }}>{name} ruimer {nCon}</b></div>}
-        {<div className="mt-2 flex h-2 overflow-hidden rounded-full bg-surface" aria-hidden>{seg.map(([n, c], i) => n ? <div key={i} style={{ width: `${(100 * n) / total}%`, background: c }} /> : null)}</div>}
       </div>
       {!stacked && rows.length > 0 && (
         <div className="grid grid-cols-[1.25fr_1fr_1fr_56px] gap-x-3 bg-surface/50 px-4 py-2 text-[12px] font-bold uppercase tracking-wide text-ink-faint">
@@ -1100,7 +1105,6 @@ function CompareTable({ pro, con, same, unknown, name, rel, prio, onObjection, s
                     {prio.has(x.key) && <Star className="h-3.5 w-3.5" style={{ color: COL.klant }} aria-label="top 3" />}
                     {!prio.has(x.key) && rel.has(x.key) && <span className="h-1.5 w-1.5 rounded-full" style={{ background: COL.klant }} title="telt voor de klant" />}
                   </div>
-                  {x.impact && <div className="text-[12px] text-ink-muted">{x.impact}</div>}
                 </div>
                 {stacked && <RowTools x={x} name={name} onObjection={onObjection} />}
               </div>
@@ -1112,7 +1116,6 @@ function CompareTable({ pro, con, same, unknown, name, rel, prio, onObjection, s
         </div>
       )}
       {(more > 0 || all) && <button onClick={() => setAll(!all)} className="w-full border-t border-line px-4 py-2.5 text-left text-[12px] font-semibold text-accent hover:bg-surface/50">{all ? "Alleen de belangrijkste tonen" : `Alle ${pro.length + con.length} verschillen tonen`}</button>}
-      <div className="border-t border-line px-4 py-2 text-[12px] text-ink-muted"><Star className="mr-1 inline h-3 w-3" style={{ color: COL.klant }} />top 3 van de klant · rood benoem je zelf, liefst vroeg</div>
     </Card>
   );
 }
@@ -1275,7 +1278,7 @@ function ObjectionAnswer({ a, pid, situation }: { a: any; pid: number; situation
 }
 
 // ---------------------------------------------------------------- 5. afsluiten
-function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: boolean }) {
+function Close({ ctx, used }: { ctx: any; used: string[]; sensitive?: boolean }) {
   const { data } = useClosing(ctx);
   const menu = useQuery({ queryKey: ["sales-menu", ctx.pid, ctx.vehicle, ctx.persona], queryFn: () => api.get(`/sales/objections/${ctx.pid}`, { vehicle: ctx.vehicle, persona: ctx.persona || undefined }) });
   const [me] = useMyName();
@@ -1307,13 +1310,8 @@ function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: 
   };
   const label = (k: string) => menu.data?.fixed.find((o: any) => o.key === k)?.label || menu.data?.features.find((o: any) => o.key === k)?.label || k;
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-      <div className="space-y-4">
-        {(!ctx.top || sensitive || !data) && (
-          <Empty>
-            {!data ? "Nog geen afsluitzinnen: er is te weinig vastgelegd om te vergelijken." : sensitive ? "Rustig afronden: de afsluitzinnen staan in de balk bovenaan, zonder druk." : "Tip: met de top 3 van de klant (Ontdekken) verwijst de afsluitzin bovenaan terug naar wat de klant zelf het belangrijkst vond."}
-          </Empty>
-        )}
+    <div className="space-y-4">
+        {!data && <Empty>Nog geen afsluitzinnen: er is te weinig vastgelegd om te vergelijken.</Empty>}
         <Card className="p-5">
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[15px] font-extrabold">Hoe liep het af?</span>
@@ -1336,35 +1334,28 @@ function Close({ ctx, used, sensitive }: { ctx: any; used: string[]; sensitive: 
               {savedId && <p className="text-[12px] text-ink-muted">Het bezwaar staat al vast; afloop en argument kun je nog wijzigen.</p>}
             </div>
           )}
-          <p className="mt-2 text-[12px] text-ink-muted">Alleen situatie, koopstijl, bezwaar, argument en afloop. Geen naam, offerte of andere klantgegevens.{me ? ` Telt mee in jouw voortgang (${me}).` : ""}</p>
+          <p className="mt-2 text-[12px] text-ink-muted">Zonder naam of klantgegevens.</p>
         </Card>
-        <Card className="p-5">
-          <div className="mb-1 flex items-center gap-2 text-[15px] font-extrabold"><FileText className="h-5 w-5 text-ink-faint" /> Klantvergelijking (A4)</div>
-          <p className="mb-3 text-[12px] text-ink-muted">Eén pagina in klanttaal: wat de klant belangrijk vindt, en hoe dat bij Vetera en {ctx.market ? "de meeste verzekeraars" : "de huidige verzekeraar"} geregeld is. Alleen gecontroleerde gegevens; eerlijk waar de ander ruimer is.</p>
-          <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.open(sheetUrl, "_blank")}>Openen en opslaan als pdf</Button>
-        </Card>
-      </div>
-      <Card className="p-5">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" icon={<Printer className="h-4 w-4" />} onClick={() => window.open(sheetUrl, "_blank")}>Klantvergelijking (pdf)</Button>
+          <Button variant={showMail ? "primary" : "ghost"} icon={<FileText className="h-4 w-4" />} onClick={() => setShowMail(!showMail)}>Vervolgmail maken</Button>
+        </div>
+      {showMail && <Card className="vi-in p-5">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="text-[15px] font-extrabold">Vervolgmail</div>
-          {showMail ? <div className="flex gap-2">
+          <div className="flex gap-2">
             {ai.allowed && ctx.pid ? <Button size="sm" variant="ghost" icon={<Sparkles className="h-3.5 w-3.5" />} loading={ai.busy} onClick={() => ai.start({ provider_id: ctx.pid, vehicle: ctx.vehicle, keys: data?.points || [], draft: mail })}>Vriendelijker (AI)</Button> : null}
             <Button size="sm" variant="primary" icon={<Copy className="h-3.5 w-3.5" />} onClick={copy}>Kopiëren</Button>
-          </div> : <Button size="sm" variant="secondary" icon={<FileText className="h-3.5 w-3.5" />} onClick={() => setShowMail(true)}>Mail maken</Button>}
+          </div>
         </div>
-        {!showMail ? <p className="text-[13.5px] text-ink-muted">Een feitelijke mail met wat de klant belangrijk vond, klaar om te kopiëren. De naam van de klant vul je pas in je mailprogramma in.</p> : <div className="vi-in">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <input value={adv} onChange={(e) => setAdv(e.target.value)} placeholder="Jouw naam" aria-label="Jouw naam" className="h-9 w-[180px] rounded-[10px] border-0 bg-surface px-3 text-[13.5px] ring-1 ring-line" />
-          <span className="text-[12px] text-ink-muted">‘{"{naam}"}’ vul je pas in je mailprogramma in.</span>
+          <label className="flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked={attach} onChange={(e) => toggleAttach(e.target.checked)} /> Klantvergelijking als bijlage noemen</label>
         </div>
-        <label className="mb-2 flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked={attach} onChange={(e) => toggleAttach(e.target.checked)} /> Klantvergelijking als bijlage noemen</label>
-        <textarea value={mail} onChange={(e) => setMail(e.target.value)} rows={14} aria-label="Vervolgmail" className="w-full rounded-[12px] border-0 bg-surface p-3 text-[13.5px] leading-relaxed ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]" />
-        {warn.length > 0 ? (
-          <div className="mt-2 space-y-1">{warn.map((w, i) => <div key={i} className="flex gap-1.5 text-[12px] font-semibold text-ink-soft"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w.match ? <>‘{w.match}’: </> : null}{w.why}</div>)}</div>
-        ) : <div className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted"><Check className="h-3.5 w-3.5" /> Toon gecontroleerd: feitelijk, zonder garanties of negatieve uitspraken</div>}
-        {data && <p className="mt-2 text-[12px] text-ink-muted">{data.note}</p>}
-        </div>}
-      </Card>
+        <textarea value={mail} onChange={(e) => setMail(e.target.value)} rows={12} aria-label="Vervolgmail" className="w-full rounded-[12px] border-0 bg-surface p-3 text-[13.5px] leading-relaxed ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#00866f]" />
+        {warn.length > 0 && <div className="mt-2 space-y-1">{warn.map((w, i) => <div key={i} className="flex gap-1.5 text-[12px] font-semibold text-ink-soft"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w.match ? <>‘{w.match}’: </> : null}{w.why}</div>)}</div>}
+        <p className="mt-2 text-[12px] text-ink-muted">De naam van de klant vul je pas in je mailprogramma in.</p>
+      </Card>}
       {ai.dialog}
     </div>
   );

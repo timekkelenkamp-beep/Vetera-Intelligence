@@ -670,10 +670,10 @@ const ACTION_BG: Record<string, string> = Object.fromEntries(Object.entries({ pr
 
 function Tile({ color, label, value, hint }: { color: string; label: string; value: React.ReactNode; hint?: string }) {
   return (
-    <div className="rounded-[20px] p-4 text-white shadow-soft" style={{ background: `linear-gradient(155deg, color-mix(in srgb, ${color} 80%, white) 0%, ${color} 100%)` }}>
-      <div className="text-[12.5px] font-semibold opacity-90">{label}</div>
-      <div className="mt-1 text-[32px] font-extrabold tabular leading-tight">{value}</div>
-      {hint && <div className="text-[11.5px] opacity-85">{hint}</div>}
+    <div className="rounded-[16px] bg-white p-4 shadow-soft ring-1 ring-line">
+      <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted"><span className="h-2 w-2 rounded-full" style={{ background: color }} />{label}</div>
+      <div className="mt-1 text-[28px] font-extrabold tabular leading-tight">{value}</div>
+      {hint && <div className="text-[12px] text-ink-muted">{hint}</div>}
     </div>
   );
 }

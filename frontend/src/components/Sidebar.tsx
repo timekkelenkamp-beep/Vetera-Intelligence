@@ -15,12 +15,12 @@ function Item({ k, count, label }: { k: ModuleKey; count?: number; label?: strin
       {({ isActive }) => (
         <div className={cn("relative flex items-center gap-3 rounded-[12px] px-2.5 py-[8px] text-[14px] transition-colors",
           isActive ? "font-semibold text-ink" : "font-medium text-ink-soft hover:bg-surface hover:text-ink")}>
-          {isActive && <motion.div layoutId="nav-active" className="absolute inset-0 rounded-[12px]" style={{ background: `color-mix(in srgb, ${n.color} 16%, var(--mix-base))` }} transition={{ type: "spring", bounce: 0.12, duration: 0.4 }} />}
-          <span className="relative flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] shadow-[0_1px_2px_rgba(0,0,0,0.15)]" style={tileStyle(n.color)}>
-            <n.icon className="h-[14px] w-[14px] text-white" strokeWidth={2.3} />
+          {isActive && <motion.div layoutId="nav-active" className="absolute inset-0 rounded-[12px] bg-surface" transition={{ type: "spring", bounce: 0.12, duration: 0.4 }} />}
+          <span className="relative flex h-[26px] w-[26px] shrink-0 items-center justify-center">
+            <n.icon className={cn("h-[18px] w-[18px]", isActive ? "text-[#00866f]" : "text-ink-faint")} strokeWidth={2} />
           </span>
           <span className="relative flex-1 truncate">{label || n.label}</span>
-          {!!count && <span className="relative rounded-full px-1.5 text-[10.5px] font-bold leading-[17px] text-white tabular" style={{ background: n.color }}>{count}</span>}
+          {!!count && <span className="relative rounded-full bg-surface-sunken px-1.5 text-[11px] font-semibold leading-[18px] text-ink-muted tabular">{count}</span>}
         </div>
       )}
     </NavLink>

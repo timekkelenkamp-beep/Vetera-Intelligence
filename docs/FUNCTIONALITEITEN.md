@@ -474,3 +474,14 @@ Instellingen.
 - **Opruimen klantoffertes**: premies die adviseurs vroeger uit klantoffertes vastlegden, worden bij de eerste start na deze
   update eenmalig verwijderd. Vooraf maakt de server een back-up (`vetera_voor_opruimen_…zip`, zichtbaar bij Back-ups) en
   elke verwijderde rij wordt gelogd. Premies uit het Premielab en uit Excel-imports blijven staan.
+
+## Rust en eenvoud (minder prikkels)
+- Gespreksscherm in één smalle kolom; de rode draad, telefoonstand, gespreksplan en uitleg zitten achter de knop ‘⋯’.
+- Startscherm: alleen de situaties (uitleg bij aanwijzen), geen extra regels.
+- Opening: alleen de agenda en de prijsvraag-tip; koopstijl, profiel en ‘weet vooraf’ onder ‘Meer over deze klant’.
+- Ontdekken: één grote open vraag met antwoorden; doorvragen op verzoek. Vraagtechniek alleen bij ‘Alle vragen’.
+- Vergelijken: alleen ‘Vetera ruimer X · ander ruimer Y’ en de belangrijkste rijen; prijs omrekenen, schadeverhaal en
+  volledige vergelijking als knoppen.
+- Afsluiten: uitkomst in één klik; klantvergelijking en vervolgmail als knoppen.
+- Signalen uit ‘De klant zegt’ verschijnen kort als melding (en blijven in de rode draad).
+- Menu-iconen in één kleur, paginakoppen zonder gekleurde tegel.

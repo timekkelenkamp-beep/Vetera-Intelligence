@@ -179,7 +179,10 @@ test("gesprekscoach (alle fasen), oefenen en bezwaren-tab tonen zonder fouten", 
   await page.getByRole("button", { name: /Net gekocht \/ nog geen verzekering/ }).click();
   await expect(page.getByRole("heading", { name: "Nieuw voertuig" })).toBeVisible();
   await expect(page.getByText(/Gefeliciteerd met uw aankoop/)).toBeVisible();                     // opening met agenda
-  await expect(page.getByText("Rode draad")).toBeVisible();
+  await page.getByRole("button", { name: "Meer", exact: true }).click();                                    // extra's achter één knop
+  await page.getByRole("menuitem", { name: "Rode draad" }).click();
+  await expect(page.getByText("Top 3 van de klant")).toBeVisible();
+  await page.getByRole("button", { name: "Sluiten", exact: true }).click();
   await expect(page.getByLabel("Zeg nu")).toBeVisible();                                          // één zin om nu te zeggen
   await expect(page.getByLabel("Huidige verzekeraar")).toHaveCount(0);                          // compacte klantregel
   await page.getByRole("button", { name: "Wijzig" }).click();
@@ -207,7 +210,7 @@ test("gesprekscoach (alle fasen), oefenen en bezwaren-tab tonen zonder fouten", 
   await expect(page.getByText(/LSD: Luisteren, Samenvatten, Doorvragen/)).toBeVisible();
   await page.getByLabel("De klant zegt").fill("Ik moet het nog met mijn vrouw overleggen");
   await page.getByLabel("De klant zegt").press("Enter");
-  await expect(page.getByText(/Iemand beslist mee/)).toBeVisible();                              // signaal → rode draad
+  await expect(page.getByText(/Iemand beslist mee/).first()).toBeVisible();                              // signaal → rode draad
   await expect(page.getByLabel("Naam klant")).toHaveCount(0);                                    // nooit klantgegevens
   await page.getByRole("button", { name: /Afsluiten/ }).click();
   await page.getByRole("button", { name: "Kiest Vetera" }).click();                             // afloop in één klik

@@ -64,6 +64,8 @@ de backend op http://127.0.0.1:3000.
   (PATCH `/insights/mentions/{id}`). Lopend gesprek alleen in sessionStorage `vi-gesprek` (2 uur, nooit naar de server).
   Kleuren alleen via `COL` (groen Vetera / rood elders / blauw anders / grijs gelijk-onbekend / paars klant; legenda `LEGEND` in
   `HelpPanel`, toets ?). Tekstschaal 12/13,5/15/16. Vergelijken = `CompareTable` (scorebalk via `compare.same/unknown`), bronnen via `Sources`.
+  Rust: één kolom (max 860px), extra's achter `MoreMenu` (‘⋯’, rode draad als paneel), `CoreQuestion calm` in focusmodus,
+  `CompareTable` zonder balk/tellers, Afsluiten één kolom. Niet weer volstoppen: nieuwe info achter een knop.
   `COL`/`LEGEND` staan in `lib/colors.ts` (ook gebruikt door Home, Spiekbrief, MarketInsight). Adviseursmenu `NAV_ADVISOR` (4) +
   `NAV_ADVISOR_REF` (naslag); quiz als tab in Oefenen. Teamleider-start `TodayCard`. Ctrl+K start een gesprek (`/sales/signals`,
   `?nieuw=1` wist het lopende gesprek). Grotere tekst: `useTextSize` (`vi-tekst`, `html.tekst-groot` zoom).

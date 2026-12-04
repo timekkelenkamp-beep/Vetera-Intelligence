@@ -6,7 +6,7 @@ import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import type { Tone } from "@/lib/labels";
-import { MODULES, MODULE_HELP, tileStyle, type ModuleKey } from "@/lib/modules";
+import { MODULE_HELP, tileStyle, type ModuleKey } from "@/lib/modules";
 
 /* ------------------------------------------------------------------ Button */
 const buttonVariants = cva(
@@ -201,17 +201,11 @@ export function Notice({ tone = "info", title, children, icon, className }: { to
 
 /* ------------------------------------------------------------------ Page layout */
 export function PageHeader({ title, subtitle, actions, eyebrow, module }: { title: React.ReactNode; subtitle?: React.ReactNode; actions?: React.ReactNode; eyebrow?: React.ReactNode; module?: ModuleKey }) {
-  const m = module ? MODULES[module] : null;
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
       <div className="min-w-0">
-        {m && (
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[11px] shadow-[0_1px_2px_rgba(0,0,0,0.15),0_6px_16px_-6px_rgba(0,0,0,0.25)]" style={tileStyle(m.color)}>
-            <m.icon className="h-5 w-5 text-white" strokeWidth={2} />
-          </div>
-        )}
         {eyebrow && <div className="mb-1.5 text-[12.5px] font-medium text-ink-muted">{eyebrow}</div>}
-        <h1 className="flex items-center gap-2 text-[30px] font-extrabold tracking-tightest text-ink leading-tight">{title}
+        <h1 className="flex items-center gap-2 text-[26px] font-extrabold tracking-tight text-ink leading-tight">{title}
           {module && MODULE_HELP[module] && (
             <Tip content={MODULE_HELP[module]} side="bottom">
               <button type="button" aria-label="Uitleg bij dit scherm" className="flex h-6 w-6 items-center justify-center rounded-full bg-surface text-[13px] font-bold text-ink-muted ring-1 ring-line hover:text-ink">?</button>
